@@ -58,19 +58,19 @@ and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Then:
 *Auto deploy* (on by default) redeploys on every push to `main`. The database and documents are in
 Docker volumes, so they survive redeploys.
 
-## 6. Real signing certificate
+## 6. Signing certificate
 
-Until you have a certificate from a trust service provider, `AUTO_DEV_PKI=true` creates a
-development certificate (signatures work, but are not legally recognised). When you receive the
-`.p12`:
+Every completed document is sealed with the platform's certificate. Install it in the console:
+*Settings › Signing certificate* (super admin):
 
-```bash
-# on the server, from the folder where you uploaded signer.p12
-docker cp signer.p12 $(docker ps -qf name=catics-sign.*-app-1):/data/pki/signer.p12
-```
+- **Install certificate** – upload the `.p12` / `.pfx` from your trust service provider and type its
+  password. It is checked, stored in the `appdata` volume and used straight away by the app and the
+  worker. No file copying or redeploy.
+- **Create a temporary test certificate** – while you wait for the real one. Seals work but are not
+  legally recognised; the page reminds you until you replace it.
 
-Set `SIGNING_P12_PASSWORD` to its password and `AUTO_DEV_PKI=false` in *Environment*, redeploy, then
-*Settings › Signing certificate › Reload from key store*.
+Documents whose sealing failed because no certificate was installed are sealed automatically as
+soon as one is installed. (`AUTO_DEV_PKI=true` still creates a test certificate on first start.)
 
 ## 7. Backups
 

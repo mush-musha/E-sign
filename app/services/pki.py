@@ -28,16 +28,81 @@ _signer_cache: dict[str, signers.SimpleSigner] = {}
 def get_signer() -> signers.SimpleSigner:
     path = current_app.config["SIGNING_P12_PATH"]
     with _lock:
-        if path not in _signer_cache:
-            if not Path(path).exists():
-                raise api_error("CERT_NOT_CONFIGURED", f"Signing certificate file not found at {path}.")
+        if not Path(path).exists():
+            _signer_cache.pop(path, None)
+            raise api_error("CERT_NOT_CONFIGURED",
+                            "No signing certificate is installed yet. A super admin can upload one (or create a "
+                            "temporary test certificate) under Settings › Certificate.")
+        stamp = f"{path}:{Path(path).stat().st_mtime_ns}"  # a replaced file is picked up by every process
+        if stamp not in _signer_cache:
             signer = signers.SimpleSigner.load_pkcs12(
                 path, passphrase=current_app.config["SIGNING_P12_PASSWORD"].encode()
             )
             if signer is None:
                 raise api_error("CERT_NOT_CONFIGURED", "Could not open the PKCS#12 file (wrong password?).")
-            _signer_cache[path] = signer
-        return _signer_cache[path]
+            for k in [k for k in _signer_cache if k.startswith(f"{path}:")]:
+                del _signer_cache[k]
+            _signer_cache[stamp] = signer
+        return _signer_cache[stamp]
+
+
+def is_installed() -> bool:
+    return Path(current_app.config["SIGNING_P12_PATH"]).exists()
+
+
+def _write_keystore(p12: bytes) -> Path:
+    import os
+
+    path = Path(current_app.config["SIGNING_P12_PATH"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():  # keep the previous one
+        from ..models import utcnow
+
+        path.rename(path.with_name(f"{path.stem}-{utcnow():%Y%m%d%H%M%S}.p12.old"))
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(p12)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    reset_signer_cache()
+    return path
+
+
+def install_keystore(data: bytes, password: str) -> Certificate:
+    """Install an uploaded PKCS#12 (.p12/.pfx). It is re-encrypted with SIGNING_P12_PASSWORD, so the
+    file's own password does not need to be configured anywhere."""
+    from cryptography.hazmat.primitives.serialization import pkcs12
+
+    try:
+        key, cert, extra = pkcs12.load_key_and_certificates(data, (password or "").encode() or None)
+    except ValueError as exc:
+        raise api_error("VALIDATION_ERROR", "Could not open the file: check the password (and that it is a "
+                                            ".p12 / .pfx file).", "p12") from exc
+    if key is None or cert is None:
+        raise api_error("VALIDATION_ERROR", "The file must contain the private key and its certificate.", "p12")
+    from datetime import datetime
+
+    if cert.not_valid_after_utc < datetime.now(timezone.utc):
+        raise api_error("VALIDATION_ERROR", f"This certificate expired on {cert.not_valid_after_utc:%d %b %Y}.", "p12")
+    name = cert.subject.rfc4514_string().encode()[:200]
+    p12 = pkcs12.serialize_key_and_certificates(
+        name, key, cert, extra or None,
+        serialization.BestAvailableEncryption(current_app.config["SIGNING_P12_PASSWORD"].encode()))
+    _write_keystore(p12)
+    return sync_certificate_from_keystore()
+
+
+def create_test_certificate(org: str = "CATICS") -> Certificate:
+    """A self-made certificate so sealing works before the real one arrives. Not legally valid."""
+    from ..cli import generate_dev_pki
+
+    p12, ca_pem = generate_dev_pki(current_app.config["SIGNING_P12_PASSWORD"].encode(), f"{org} (TEST)")
+    path = _write_keystore(p12)
+    (path.parent / "dev-root-ca.pem").write_bytes(ca_pem)
+    return sync_certificate_from_keystore()
+
+
+def is_test_certificate(cert: Certificate | None) -> bool:
+    return bool(cert and "CATICS Development CA" in (cert.issuer or ""))
 
 
 def reset_signer_cache() -> None:

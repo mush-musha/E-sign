@@ -312,17 +312,10 @@ def document_retry_seal(public_id):
     from ..models import DocumentStatus
 
     doc = _doc_or_404(public_id)
-    pending = [r for r in doc.recipients if r.role in agreements.ACTIVE_ROLES and r.status in ("waiting", "sent", "viewed")]
-    if doc.workflow != "agreement" or doc.status != DocumentStatus.FAILED or pending:
+    if not agreements.can_retry_seal(doc):
         flash("This document cannot be sealed again.", "error")
         return redirect(url_for("web.document_detail", public_id=public_id))
-    doc.status, doc.error_code, doc.error_message = DocumentStatus.OUT_FOR_SIGNATURE, None, None
-    from .. import audit
-
-    audit.record("agreement.seal_retried", object_type="document", object_id=doc.public_id, client_id=doc.client_id)
-    db.session.commit()
-    agreements.advance(doc)
-    db.session.refresh(doc)
+    agreements.retry_seal(doc)
     if doc.status == DocumentStatus.FAILED:
         flash("Sealing failed again: " + (doc.error_message or ""), "error")
     else:

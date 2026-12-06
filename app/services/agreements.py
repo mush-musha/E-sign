@@ -825,6 +825,43 @@ def audit_data(doc: Document, lang: str | None = None) -> dict:
     return {"summary": summary, "recipients": recipients, "events": events}
 
 
+def can_retry_seal(doc: Document) -> bool:
+    pending = [r for r in doc.recipients if r.role in ACTIVE_ROLES and r.status in ("waiting", "sent", "viewed")]
+    return doc.workflow == "agreement" and doc.status == DocumentStatus.FAILED and not pending
+
+
+def retry_seal(doc: Document, actor: str | None = None) -> bool:
+    """Everyone signed but sealing failed (certificate, timestamp…): try again. True when sealed."""
+    if not can_retry_seal(doc):
+        return False
+    doc.status, doc.error_code, doc.error_message = DocumentStatus.OUT_FOR_SIGNATURE, None, None
+    audit.record("agreement.seal_retried", object_type="document", object_id=doc.public_id, client_id=doc.client_id,
+                 **({"actor_label": actor} if actor else {}))
+    db.session.commit()
+    advance(doc)
+    db.session.refresh(doc)
+    return doc.status != DocumentStatus.FAILED
+
+
+def retry_failed_seals(actor: str | None = None) -> tuple[int, int]:
+    """After a certificate problem is fixed: seal every document that failed at sealing. (sealed, still failing)"""
+    docs = db.session.query(Document).filter(Document.workflow == "agreement", Document.status == DocumentStatus.FAILED,
+                                             Document.error_code == "SIGNING_FAILED").all()
+    ok = bad = 0
+    for doc in docs:
+        if not can_retry_seal(doc):
+            continue
+        try:
+            if retry_seal(doc, actor):
+                ok += 1
+            else:
+                bad += 1
+        except Exception:  # noqa: BLE001
+            db.session.rollback()
+            bad += 1
+    return ok, bad
+
+
 def finalize(doc: Document) -> None:
     doc.status = DocumentStatus.PROCESSING
     db.session.commit()

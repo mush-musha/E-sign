@@ -13,8 +13,30 @@
   <div class="card-body">{% if org.signature_quota %}<div class="big-stat"><span class="v">{{ org.quota_remaining|num }}</span><span class="of">of {{ org.signature_quota|num }} left</span></div>{{ meter(org.signatures_used, org.signature_quota) }}
   {% else %}<div class="big-stat"><span class="v">{{ org.signatures_used|num }}</span><span class="of">used · no limit</span></div>{% endif %}</div></section>
 {% endif %}
+{% if is_super %}
+<section class="card">
+  <div class="card-head"><div><h2>{% if not installed %}Install the signing certificate{% else %}Replace the signing certificate{% endif %}</h2>
+    <div class="sub">The certificate seals every completed document</div></div></div>
+  <div class="card-body stack">
+    {% if not installed %}<div class="callout warn"><strong>No signing certificate is installed</strong>, so completed documents can't be sealed{% if waiting %} – {{ waiting }} document{{ 's' if waiting != 1 }} waiting{% endif %}. Upload your certificate, or create a temporary test certificate to keep working.</div>
+    {% elif test_cert %}<div class="callout warn"><strong>A temporary test certificate is in use.</strong> Documents are sealed, but the seal is not legally recognised. Upload the certificate from your trust service provider before going live.</div>{% endif %}
+    <form method="post" enctype="multipart/form-data" class="form-grid">{{ csrf() }}<input type="hidden" name="action" value="upload">
+      <div class="field"><label for="p12">Certificate file (.p12 or .pfx)</label><input id="p12" name="p12" type="file" accept=".p12,.pfx,application/x-pkcs12" required></div>
+      <div class="field"><label for="p12pw">Its password</label><input id="p12pw" name="password" type="password" autocomplete="off"></div>
+      <div class="full"><button class="btn primary" type="submit">{{ icon('certificate') }}Install certificate</button>
+        <span class="hint">It must contain the private key. Documents waiting to be sealed are sealed straight away.</span></div>
+    </form>
+    {% if not installed %}<details class="more"><summary>Don't have it yet?</summary>
+      <form method="post" class="stack" data-confirm="Create a temporary test certificate? Seals made with it are not legally recognised.">{{ csrf() }}<input type="hidden" name="action" value="test_cert">
+        <p class="small muted">Creates a self-made certificate so you can test the whole flow now. Replace it with the real one later; documents sealed meanwhile keep the test seal.</p>
+        <div><button class="btn" type="submit">Create a temporary test certificate</button></div>
+      </form></details>{% endif %}
+    {% if installed and waiting %}<form method="post">{{ csrf() }}<input type="hidden" name="action" value="retry_seals"><button class="btn" type="submit">{{ icon('refresh') }}Seal the {{ waiting }} waiting document{{ 's' if waiting != 1 }} now</button></form>{% endif %}
+  </div>
+</section>
+{% endif %}
 {% if not cert %}
-  <div class="callout warn">No signing certificate is configured. Run <code>flask pki-dev</code> (development) or mount your PKCS#12/HSM configuration, then reload.</div>
+  {% if not is_super %}<div class="callout warn">No signing certificate is configured yet. Ask the platform administrator.</div>{% endif %}
 {% else %}
 {% set vs = cert.validity_status %}
 <div class="kpis">

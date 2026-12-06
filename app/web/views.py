@@ -498,7 +498,34 @@ def certificate():
         if not is_super():
             abort(403)
         action = request.form.get("action")
-        if action == "sync":
+        if action in ("upload", "test_cert"):
+            try:
+                if action == "upload":
+                    up = request.files.get("p12")
+                    if not up or not up.filename:
+                        raise ApiError("VALIDATION_ERROR", "Choose the .p12 or .pfx file.", 422, "p12")
+                    c = pki.install_keystore(up.read(), request.form.get("password", ""))
+                    audit.record("certificate.uploaded", object_type="certificate", object_id=c.serial_number,
+                                 details={"subject": c.subject})
+                    msg = f"Certificate installed: {c.subject}."
+                else:
+                    c = pki.create_test_certificate((current_user.client.name if current_user.client else None)
+                                                    or "CATICS")
+                    audit.record("certificate.test_created", object_type="certificate", object_id=c.serial_number)
+                    msg = "Temporary test certificate created. Replace it with your real certificate before going live."
+                db.session.commit()
+                sealed, failing = agreements.retry_failed_seals(actor=current_user.email)
+                if sealed or failing:
+                    msg += f" Documents waiting to be sealed: {sealed} sealed" + (f", {failing} still failing." if failing else ".")
+                flash(msg, "success")
+            except ApiError as err:
+                db.session.rollback()
+                flash(err.message, "error")
+        elif action == "retry_seals":
+            sealed, failing = agreements.retry_failed_seals(actor=current_user.email)
+            flash(f"{sealed} document(s) sealed" + (f", {failing} still failing." if failing else "."),
+                  "success" if not failing else "error")
+        elif action == "sync":
             try:
                 pki.reset_signer_cache()
                 c = pki.sync_certificate_from_keystore()
@@ -524,7 +551,12 @@ def certificate():
     cert = pki.current_certificate()
     history = db.session.query(Certificate).order_by(Certificate.created_at.desc()).all() if is_super() else []
     org = None if is_super() else current_user.client
-    return render_template("web/certificate.html", cert=cert, history=history, org=org)
+    waiting = 0
+    if is_super():
+        waiting = db.session.query(Document).filter(Document.workflow == "agreement", Document.status == "failed",
+                                                    Document.error_code == "SIGNING_FAILED").count()
+    return render_template("web/certificate.html", cert=cert, history=history, org=org,
+                           installed=pki.is_installed(), test_cert=pki.is_test_certificate(cert), waiting=waiting)
 
 
 # --------------------------------------------------------------------------- deposit targets
