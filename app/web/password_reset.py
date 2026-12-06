@@ -84,6 +84,8 @@ def password_reset(token):
             flash("The passwords do not match.", "error")
         else:
             user.set_password(pw)
+            if user.invite_pending:
+                user.invite_accepted_at = utcnow()
             audit.record("user.password_reset", actor_type="user", actor_id=str(user.id), object_type="user",
                          object_id=user.id)
             db.session.commit()

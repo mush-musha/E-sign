@@ -124,4 +124,4 @@ def check_owner(client_id: int | None) -> None:
         abort(404)
 
 
-from . import account, bi, branding, contacts, filters, home, integrations, links, orgs, password_reset, privacy, sending, settings, signing, views, wizard  # noqa: E402,F401
+from . import account, bi, branding, contacts, filters, home, integrations, invites, links, orgs, password_reset, privacy, sending, settings, signing, views, wizard  # noqa: E402,F401

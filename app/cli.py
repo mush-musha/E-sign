@@ -31,7 +31,10 @@ def register_cli(app: Flask) -> None:
         if added:
             click.echo(f"Schema upgraded: {', '.join(added)}")
         email = current_app.config["ADMIN_EMAIL"]
-        if not db.session.query(User).filter_by(email=email).first():
+        # Only when there is no super admin yet: the admin may later change this e-mail in My account,
+        # and a restart must not bring the default account back.
+        if not db.session.query(User).filter_by(role=Role.SUPERADMIN).first() and \
+                not db.session.query(User).filter_by(email=email).first():
             user = User(email=email, name="Platform administrator", role=Role.SUPERADMIN)
             user.set_password(current_app.config["ADMIN_PASSWORD"])
             db.session.add(user)

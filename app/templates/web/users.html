@@ -9,22 +9,30 @@
     <tbody>
     {% for u in rows %}
       <tr><td>{{ u.name }}</td><td>{{ u.email }}</td>{% if is_super %}<td>{{ u.client.name if u.client else 'Platform' }}</td>{% endif %}<td><span class="tag">{{ u.role_label }}</span></td><td>{{ u.last_login_at|dt }}</td>
-          <td><span class="pill {{ 'good' if u.active else 'bad' }}">{{ 'Active' if u.active else 'Disabled' }}</span></td>
-          <td class="right">{% if u.id != current_user.id %}<form class="inline" method="post" action="{{ url_for('web.user_toggle', uid=u.id) }}">{{ csrf() }}<button class="btn sm {{ 'danger' if u.active }}" type="submit">{{ 'Disable' if u.active else 'Enable' }}</button></form>{% endif %}</td></tr>
+          <td>{% if not u.active %}<span class="pill bad">Disabled</span>{% elif u.invite_pending %}<span class="pill warn" title="Invited {{ u.invited_at|dt }}{{ ' by ' ~ u.invited_by if u.invited_by }}">Invited</span>{% else %}<span class="pill good">Active</span>{% endif %}</td>
+          <td class="right nowrap">{% if u.invite_pending and u.active %}
+              <form class="inline" method="post" action="{{ url_for('web.invite_resend', uid=u.id) }}">{{ csrf() }}<button class="btn sm" type="submit">{{ icon('mail') }}Resend invite</button></form>
+              <form class="inline" method="post" action="{{ url_for('web.invite_cancel', uid=u.id) }}" data-confirm="Cancel the invitation for {{ u.email }}?">{{ csrf() }}<button class="btn sm ghost" type="submit">Cancel</button></form>
+            {% elif u.id != current_user.id %}<form class="inline" method="post" action="{{ url_for('web.user_toggle', uid=u.id) }}">{{ csrf() }}<button class="btn sm {{ 'danger' if u.active }}" type="submit">{{ 'Disable' if u.active else 'Enable' }}</button></form>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
 </section>
 <section class="card">
-  <div class="card-head"><h2>Add a user</h2></div>
+  <div class="card-head"><div><h2>Invite a user</h2><div class="sub">We e-mail them a link to choose their own password (valid 7 days)</div></div></div>
   <form class="card-body form-grid" method="post">{{ csrf() }}
     <div class="field"><label for="name">Name</label><input id="name" name="name" type="text" required></div>
     <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" required></div>
     <div class="field"><label for="role">Role</label><select id="role" name="role">{% for r in roles %}<option value="{{ r }}" {{ 'selected' if r == 'sender' }}>{{ role_labels[r] }}</option>{% endfor %}</select></div>
     {% if is_super %}<div class="field"><label for="org">Organisation</label><select id="org" name="org"><option value="">— Platform (super admin only) —</option>
       {% for o in orgs %}<option value="{{ o.id }}" {{ 'selected' if request.args.get('org') == o.id|string }}>{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
-    <div class="field"><label for="password">Initial password</label><input id="password" name="password" type="password" minlength="10" required autocomplete="new-password"><div class="hint">At least 10 characters</div></div>
-    <div class="full"><button class="btn primary" type="submit">{{ icon('plus') }}Add user</button></div>
+    <div class="full"><button class="btn primary" type="submit" name="mode" value="invite">{{ icon('mail') }}Send invitation</button></div>
+    <details class="full more"><summary>Or set a password yourself (no e-mail)</summary>
+      <div class="stack">
+        <div class="field"><label for="password">Initial password</label><input id="password" name="password" type="password" minlength="10" autocomplete="new-password"><div class="hint">At least 10 characters – give it to the person yourself</div></div>
+        <div><button class="btn" type="submit" name="mode" value="password">{{ icon('plus') }}Create with this password</button></div>
+      </div>
+    </details>
   </form>
 </section>
 {% endblock %}

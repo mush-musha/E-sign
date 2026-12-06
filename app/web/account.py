@@ -1,12 +1,16 @@
 """My account: profile, password and two-factor authentication."""
 from __future__ import annotations
 
+import re
+
 from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
+from sqlalchemy import func
 
 from .. import audit
 from ..extensions import db
-from ..services import qr, twofa
+from ..models import User
+from ..services import mailer, qr, twofa
 from . import bp
 
 EXEMPT = {"web.set_language", "web.account", "web.account_2fa_qr", "web.logout", "web.login", "web.login_verify", "static",
@@ -46,6 +50,8 @@ def account():
                 user.language = request.form["language"]
                 session["lang"] = user.language
             flash("Profile saved.", "success")
+        elif action == "email":
+            change_email(user)
         elif action == "password":
             if not user.check_password(request.form.get("current", "")):
                 flash("Your current password is not correct.", "error")
@@ -95,6 +101,44 @@ def account():
     return render_template("web/account.html", user=user, pending=pending, recovery=recovery,
                            required=two_factor_required_if_disabled(user),
                            remaining=len(user.recovery_codes or []))
+
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def change_email(user) -> None:
+    new = (request.form.get("email") or "").strip().lower()
+    if not user.check_password(request.form.get("current", "")):
+        flash("Your current password is not correct.", "error")
+    elif not EMAIL_RE.match(new) or len(new) > 255:
+        flash("Enter a valid e-mail address.", "error")
+    elif new == user.email.lower():
+        flash("That is already your e-mail address.", "info")
+    elif db.session.query(User).filter(func.lower(User.email) == new, User.id != user.id).first():
+        flash("Another user already has that e-mail address.", "error")
+    else:
+        old = user.email
+        user.email = new
+        audit.record("user.email_changed", object_type="user", object_id=user.id, client_id=user.client_id,
+                     details={"from": old, "to": new})
+        db.session.commit()
+        for to, para in ((old, f"The sign-in e-mail of your account was changed to {new}."),
+                         (new, f"This is now the sign-in e-mail of your account (it was {old}).")):
+            mailer.send(to_email=to, to_name=user.name, subject="Your sign-in e-mail was changed", template="notice",
+                        kind="email_changed", client=None, lang=user.language,
+                        heading="Your sign-in e-mail was changed",
+                        paragraphs=[para, "If this wasn't you, contact your administrator straight away."])
+        flash(f"Your sign-in e-mail is now {new}. Use it the next time you sign in.", "success")
+
+
+def is_default_admin(user) -> bool:
+    """The account created on first start still uses the placeholder address."""
+    return bool(user and user.is_authenticated and (user.email or "").lower().endswith((".local", "@example.com")))
+
+
+@bp.app_context_processor
+def _default_admin_notice():
+    return {"default_admin": is_default_admin(current_user)}
 
 
 def two_factor_required_if_disabled(user) -> bool:

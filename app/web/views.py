@@ -7,7 +7,7 @@ import json
 
 from flask import Response, abort, current_app, flash, redirect, render_template, request, send_file, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 
 from .. import audit, storage
 from ..errors import ApiError
@@ -607,12 +607,22 @@ def users():
         email = f.get("email", "").strip().lower()
         role = f.get("role") if f.get("role") in roles else Role.ANALYST
         org_id = (int(f["org"]) if f.get("org") else None) if is_super() else current_user.client_id
+        invite = f.get("mode", "invite") != "password"
         if role != Role.SUPERADMIN and not org_id:
             flash("Choose the organisation this user belongs to.", "error")
-        elif not email or len(f.get("password", "")) < 10:
-            flash("E-mail and a password of at least 10 characters are required.", "error")
-        elif db.session.query(User).filter_by(email=email).first():
+        elif not email or "@" not in email:
+            flash("Enter the person's e-mail address.", "error")
+        elif not invite and len(f.get("password", "")) < 10:
+            flash("Enter a password of at least 10 characters, or send an invitation instead.", "error")
+        elif db.session.query(User).filter(func.lower(User.email) == email).first():
             flash("A user with that e-mail exists.", "error")
+        elif invite:
+            from .invites import create_invited
+
+            create_invited(email=email, name=(f.get("name") or "").strip(), role=role, inviter=current_user,
+                           client_id=None if role == Role.SUPERADMIN else org_id)
+            flash(f"Invitation sent to {email}. They choose their own password from the link (valid 7 days).",
+                  "success")
         else:
             u = User(email=email, name=f.get("name") or email, role=role,
                      client_id=None if role == Role.SUPERADMIN else org_id)

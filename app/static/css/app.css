@@ -730,3 +730,6 @@ a.sb-org:hover { border-color: var(--accent); text-decoration: none; }
 .pw-eye svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .label-row label { margin: 0; }
+.default-admin { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; }
+.default-admin .btn { margin-left: 6px; }
+td.nowrap, .nowrap { white-space: nowrap; }

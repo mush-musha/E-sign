@@ -147,8 +147,16 @@ class User(UserMixin, db.Model):
     language: Mapped[str | None] = mapped_column(String(5))  # en | fr – interface language
     recovery_codes: Mapped[list | None] = mapped_column(JSON)  # hashes of unused one-time codes
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Invitations: the person chooses their own password from an e-mailed link
+    invited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    invited_by: Mapped[str | None] = mapped_column(String(255))
+    invite_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     client: Mapped[Client | None] = relationship()
+
+    @property
+    def invite_pending(self) -> bool:
+        return self.invited_at is not None and self.invite_accepted_at is None
 
     ROLES = Role.ORG_ROLES
 

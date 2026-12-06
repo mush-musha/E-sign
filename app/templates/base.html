@@ -83,6 +83,13 @@
       <div class="actions">{% block actions %}{% endblock %}</div>
     </header>
     <div class="content">
+      {% if default_admin and request.endpoint != 'web.account' %}
+        <div class="callout warn default-admin">{{ icon('user') }}<div><strong>You're using the default administrator account.</strong>
+          Set your own e-mail address and password so you can receive alerts and reset your password.
+          <a class="btn sm" href="{{ url_for('web.account') }}">Update my details</a></div></div>
+      {% elif default_admin %}
+        <div class="callout warn default-admin">{{ icon('user') }}<div><strong>Replace the default e-mail and password</strong> below: enter your real address under "Sign-in e-mail", then choose a new password.</div></div>
+      {% endif %}
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}<div class="flashes">{% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}</div>{% endif %}
       {% endwith %}

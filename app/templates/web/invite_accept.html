@@ -1,0 +1,36 @@
+{% from "partials/_brand.html" import platform_brand, favicon, lang_switch with context %}
+{% from "partials/_ui.html" import icon, csrf with context %}<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Join · {{ platform.name }}</title>
+  {{ favicon() }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body data-i18n='{{ js_i18n|tojson }}'>
+<div class="auth">
+  <div class="card auth-card">
+    <div class="card-body">
+      <div class="auth-top">{{ platform_brand() }}{{ lang_switch() }}</div>
+      <h2>Welcome{{ " to " ~ user.client.name if user.client }}</h2>
+      <p class="muted small">Set up your account for <strong>{{ user.email }}</strong> ({{ user.role_label }}). Choose a password of at least {{ min_length }} characters.</p>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+      {% endwith %}
+      <form method="post">
+        {{ csrf() }}
+        <input type="email" name="username" value="{{ user.email }}" autocomplete="username" hidden>
+        <div class="field"><label for="name">Your name</label><input id="name" name="name" type="text" value="{{ user.name if user.name != user.email }}" autocomplete="name" required></div>
+        <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="{{ min_length }}" required></div>
+        <div class="field"><label for="password2">Repeat password</label><input id="password2" name="password2" type="password" autocomplete="new-password" minlength="{{ min_length }}" required></div>
+        <button class="btn primary" type="submit">Create my account</button>
+      </form>
+      <hr>
+      <a class="small" href="{{ url_for('web.login') }}">← Back to sign in</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

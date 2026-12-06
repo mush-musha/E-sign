@@ -21,7 +21,7 @@
       {% endwith %}
       <form method="post">
         {{ csrf() }}
-        <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="username" required autofocus></div>
+        <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="username" value="{{ request.args.get('email', '') }}" required autofocus></div>
         <div class="field"><div class="label-row"><label for="password">Password</label><a class="small" href="{{ url_for('web.password_forgot') }}">Forgot password?</a></div><input id="password" name="password" type="password" autocomplete="current-password" required></div>
         <button class="btn primary" type="submit">Sign in</button>
       </form>
