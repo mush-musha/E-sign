@@ -1,0 +1,76 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Integrations{% endblock %}
+{% block subheading %}<div class="sub">Connect {{ org.name }} to the tools it already uses</div>{% endblock %}
+{% block settings_content %}
+{% set oq = {'org': org.id} if is_super else {} %}
+<div class="grid grid-main">
+  <section class="card">
+    <div class="card-head">
+      <div class="integration-title"><span class="app-icon drive" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8l6 11h-8z" class="d1"/><path d="M8 3 2 14l4 7 6-11z" class="d2"/><path d="M6 21h12l4-7H10z" class="d3"/></svg></span>
+        <div><h2>Google Drive</h2><div class="sub">Send PDFs straight from Drive, and save every signed copy back to a Drive folder</div></div></div>
+      {% if conn and conn.refresh_token %}<span class="pill good">Connected</span>{% else %}<span class="pill">Not connected</span>{% endif %}
+    </div>
+    <div class="card-body stack">
+      {% if not configured and not (conn and conn.refresh_token) %}
+        <div class="callout warn"><strong>Not configured on this server.</strong> The platform administrator must create an OAuth client in the Google Cloud console (type "Web application"), enable the Google Drive API, add the redirect URI below, and set <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code>.
+          <div class="secret"><span class="muted small">Redirect URI</span><code>{{ redirect_uri }}</code><button class="btn sm" type="button" data-copy="{{ redirect_uri }}">Copy</button></div></div>
+      {% elif not conn or not conn.refresh_token %}
+        <ul class="ticks">
+          <li>Choose PDFs from your Drive (or shared drives) when requesting signatures</li>
+          <li>Completed, sealed documents are saved to the folder you choose</li>
+          <li>Only files you pick or create are touched; you can disconnect at any time</li>
+        </ul>
+        <form method="post" action="{{ url_for('web.drive_connect', **oq) }}">{{ csrf() }}<button class="btn primary" type="submit">{{ icon('external') }}Connect Google Drive</button></form>
+      {% else %}
+        <dl class="kv">
+          <dt>Account</dt><dd>{{ conn.account_email or '—' }}</dd>
+          <dt>Connected</dt><dd>{{ conn.connected_at|dt }}{% if conn.connected_by %} by {{ conn.connected_by.name }}{% endif %}</dd>
+          <dt>Signed copies go to</dt><dd><strong>{{ conn.folder_name or 'My Drive (top level)' }}</strong></dd>
+          <dt>Files saved</dt><dd>{{ conn.files_saved|num }}</dd>
+        </dl>
+        {% if conn.last_error %}<div class="callout warn"><strong>Last error</strong> {{ conn.last_error }}</div>{% endif %}
+
+        <form method="post" action="{{ url_for('web.drive_settings', **oq) }}" class="stack">{{ csrf() }}
+          <input type="hidden" name="auto_save_present" value="1">
+          <label class="check"><input type="checkbox" name="auto_save" {{ 'checked' if conn.auto_save }}> Save every completed document to Google Drive (senders can switch it off per document)</label>
+          <button class="btn sm" type="submit">Save</button>
+        </form>
+        <hr>
+        <h3>Folder for signed copies</h3>
+        <form method="get" class="inline-form">{% if is_super %}<input type="hidden" name="org" value="{{ org.id }}">{% endif %}<input type="hidden" name="browse" value="1">
+          <div class="field"><label for="q">Find a folder</label><input id="q" name="q" type="search" value="{{ request.args.get('q', '') }}" placeholder="Folder name"></div>
+          <button class="btn" type="submit">Browse Drive folders</button></form>
+        {% if folder_error %}<div class="flash error">{{ folder_error }}</div>{% endif %}
+        {% if request.args.get('browse') %}
+        <form method="post" action="{{ url_for('web.drive_settings', **oq) }}" class="stack">{{ csrf() }}
+          <div class="folder-list">
+            <label class="check"><input type="radio" name="folder" value="root|" {{ 'checked' if not conn.folder_id }}> My Drive (top level)</label>
+            {% for f in folders %}<label class="check"><input type="radio" name="folder" value="{{ f.id }}|{{ f.name }}" {{ 'checked' if f.id == conn.folder_id }}> {{ f.name }}</label>{% else %}<p class="muted small">No folders found.</p>{% endfor %}
+          </div>
+          <button class="btn primary" type="submit">Use this folder</button>
+        </form>
+        {% endif %}
+        <form method="post" action="{{ url_for('web.drive_settings', **oq) }}" class="inline-form">{{ csrf() }}
+          <div class="field"><label for="new_folder">…or create a new folder</label><input id="new_folder" name="new_folder" type="text" placeholder="Signed documents – CATICS-SIGN"></div>
+          <button class="btn" type="submit">{{ icon('plus') }}Create and use</button></form>
+        <hr>
+        <form method="post" action="{{ url_for('web.drive_disconnect', **oq) }}" data-confirm="Disconnect Google Drive? Signed copies will no longer be saved there.">{{ csrf() }}<button class="btn sm danger" type="submit">Disconnect</button></form>
+      {% endif %}
+    </div>
+  </section>
+  <div class="grid">
+    <section class="card"><div class="card-head"><h2>Other connections</h2></div>
+      <ul class="list">
+        <li><span>{{ icon('deposit') }} SFTP / FTPS / folder archive</span><a class="btn sm" href="{{ url_for('web.deposit_targets', **oq) }}">Deposit targets</a></li>
+        <li><span>{{ icon('send') }} Your own systems (REST API, webhooks)</span>{% if not is_super %}<a class="btn sm" href="{{ url_for('web.org_settings') }}">API keys</a>{% endif %}</li>
+      </ul>
+    </section>
+    <section class="card"><div class="card-head"><h2>How the Drive link is used</h2></div>
+      <div class="card-body small muted stack">
+        <p>CATICS-SIGN asks Google for permission to read your PDFs and to create files. The access token is stored encrypted and is used only when a sender picks a file or when a document is completed.</p>
+        <p>If saving fails (for example the folder was deleted) you get an alert, and the signed document is still available in the console.</p>
+      </div></section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "email/_layout.html" %}{% block body %}
+<h1 style="font-size:20px;margin:0 0 12px">Your verification code</h1>
+<p>Use this code to open <strong>{{ title }}</strong>:</p>
+<p style="font-size:30px;font-weight:700;letter-spacing:.3em;margin:16px 0">{{ code }}</p>
+<p style="color:#64748b">It expires in {{ minutes }} minutes. Never share it.</p>
+{% endblock %}

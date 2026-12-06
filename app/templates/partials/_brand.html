@@ -1,0 +1,24 @@
+{% from "partials/_ui.html" import icon %}
+{#- Platform brand block (sidebar, sign-in pages). Uses the logo / icon uploaded in Settings › Platform › Branding. -#}
+{% macro platform_brand(sub=None, link=None) -%}
+{% if platform.logo %}
+  <{{ 'a href="' ~ link ~ '"' if link else 'div' }} class="brand brand-logo-only"><img class="platform-logo" src="{{ url_for('web.platform_image', kind='logo', v=platform.v) }}" alt="{{ platform.name }}"></{{ 'a' if link else 'div' }}>
+{% else %}
+  <div class="brand">
+    {% if platform.icon %}<img class="brand-icon" src="{{ url_for('web.platform_image', kind='icon', v=platform.v) }}" alt="">{% else %}<div class="brand-mark">{{ icon('logo') }}</div>{% endif %}
+    <div><div class="brand-name">{{ platform.name }}</div><div class="brand-sub">{{ sub or platform.tagline }}</div></div>
+  </div>
+{% endif %}
+{%- endmacro %}
+
+{% macro favicon() -%}
+{% if platform.favicon %}<link rel="icon" type="image/png" href="{{ url_for('web.favicon', v=platform.v) }}">
+<link rel="apple-touch-icon" href="{{ url_for('web.favicon', v=platform.v) }}">{% else %}<link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}">{% endif %}
+{%- endmacro %}
+
+
+{% macro lang_switch(token=None) -%}
+<nav class="lang-switch" aria-label="Language">
+  {% for code, label in languages.items() %}<a href="{{ url_for('web.set_language', code=code, next=request.full_path.rstrip('?'), r=token) if token else url_for('web.set_language', code=code, next=request.full_path.rstrip('?')) }}" class="{{ 'active' if lang == code }}" hreflang="{{ code }}" lang="{{ code }}">{{ code|upper }}</a>{% endfor %}
+</nav>
+{%- endmacro %}

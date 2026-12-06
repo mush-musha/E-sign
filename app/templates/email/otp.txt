@@ -1,0 +1,2 @@
+Your verification code for "{{ title }}": {{ code }}
+It expires in {{ minutes }} minutes.

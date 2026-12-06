@@ -1,0 +1,56 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}SMS &amp; WhatsApp{% endblock %}
+{% block subheading %}<div class="sub">Send signing links, reminders and identity codes by SMS or WhatsApp, for recipients who prefer their phone</div>{% endblock %}
+{% block settings_content %}
+{% set p = cfg.provider if cfg else 'log' %}
+<section class="card status-card"><div class="card-body status-row">
+  {% if cfg and cfg.enabled and cfg.provider != 'log' %}<span class="status-dot good"></span><div><strong>SMS is on</strong> through {{ providers[cfg.provider] }}{% if cfg.last_test_at %}<div class="muted small">Last test {{ cfg.last_test_at|dt }}: {{ 'OK' if cfg.last_test_ok else cfg.last_error }}</div>{% endif %}</div>
+  {% elif cfg and cfg.enabled %}<span class="status-dot warn"></span><div><strong>Test mode</strong> – senders can choose SMS, but messages are only listed below and in the outbox.</div>
+  {% else %}<span class="status-dot warn"></span><div><strong>SMS is off</strong> – the SMS and WhatsApp options are hidden from senders.</div>{% endif %}
+</div></section>
+<div class="grid grid-main">
+  <form class="card" method="post">{{ csrf() }}
+    <div class="card-head"><div><h2>Provider</h2><div class="sub">Credentials are stored encrypted</div></div>
+      <label class="switch"><input type="checkbox" name="enabled" {{ 'checked' if not cfg or cfg.enabled }}><span></span> On</label></div>
+    <div class="card-body stack">
+      <div class="field"><label for="provider">Send through</label><select id="provider" name="provider" data-provider>
+        {% for key, label in providers.items() %}<option value="{{ key }}" {{ 'selected' if p == key }}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="form-grid" data-for="twilio africastalking">
+        <div class="field"><label for="account"><span data-for="twilio">Account SID</span><span data-for="africastalking">Username</span></label><input id="account" name="account" type="text" value="{{ cfg.account or '' if cfg else '' }}" autocomplete="off"></div>
+        <div class="field"><label for="secret"><span data-for="twilio">Auth token</span><span data-for="africastalking">API key</span></label><input id="secret" name="secret" type="password" autocomplete="new-password" placeholder="{{ '•••••••• (saved – leave empty to keep)' if cfg and cfg.secret else '' }}"></div>
+      </div>
+      <div class="form-grid" data-for="twilio africastalking http">
+        <div class="field"><label for="sender">Sender ID or number</label><input id="sender" name="sender" type="text" maxlength="40" value="{{ cfg.sender or '' if cfg else '' }}" placeholder="CATICS or +15005550006"><div class="hint">Alphanumeric sender IDs (max 11 characters) may need registration with the operator</div></div>
+        <div class="field" data-for="twilio"><label for="whatsapp_from">WhatsApp number</label><input id="whatsapp_from" name="whatsapp_from" type="text" value="{{ cfg.whatsapp_from or '' if cfg else '' }}" placeholder="+14155238886"><div class="hint">A WhatsApp-enabled Twilio number. Leave empty to offer SMS only.</div></div>
+      </div>
+      <label class="check" data-for="africastalking"><input type="checkbox" name="sandbox" {{ 'checked' if cfg and cfg.sandbox }}> Sandbox (testing account)</label>
+      <div class="stack" data-for="http">
+        <div class="field"><label for="http_url">Gateway URL (POST)</label><input id="http_url" name="http_url" type="url" value="{{ cfg.http_url or '' if cfg else '' }}" placeholder="https://sms.operator.tg/api/send"></div>
+        <div class="field"><label for="http_headers">Headers (JSON)</label><input id="http_headers" name="http_headers" type="text" value="{{ '••••' if cfg and cfg.http_headers else '' }}" placeholder='{"Authorization": "Bearer …"}'><div class="hint">Stored encrypted. Leave •••• to keep the saved headers.</div></div>
+        <div class="field"><label for="http_body">Body template (JSON)</label><textarea id="http_body" name="http_body" class="plain mono" placeholder='{"to": "{to}", "message": "{message}", "sender": "{sender}"}'>{{ cfg.http_body or '' if cfg else '' }}</textarea><div class="hint">{to}, {message} and {sender} are replaced for each message</div></div>
+      </div>
+      <div class="field"><label for="default_country">Default country code</label><input id="default_country" name="default_country" type="text" value="{{ cfg.default_country if cfg else '+228' }}" maxlength="6"><div class="hint">Added to numbers typed without one (Togo: +228)</div></div>
+      <div class="inline-form">
+        <div class="field"><label for="test_to">Send a test to</label><input id="test_to" name="test_to" type="tel" placeholder="+228 90 00 00 00"></div>
+        <div class="field"><label for="test_channel">By</label><select id="test_channel" name="test_channel"><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select></div>
+        <button class="btn" type="submit" name="action" value="test">{{ icon('send') }}Send test</button>
+      </div>
+    </div>
+    <div class="card-body"><button class="btn primary" type="submit" name="action" value="save">Save</button></div>
+  </form>
+  <div class="grid">
+    <section class="card"><div class="card-head"><h2>Recent messages</h2></div>
+      <ul class="list small">{% for m in recent %}
+        <li><span>{{ m.body[:70] }}{{ '…' if m.body|length > 70 }}<div class="muted">{{ m.channel|upper }} · {{ m.to_phone }} · {{ m.created_at|dt('%d %b, %H:%M') }}</div>{% if m.error %}<div class="bad-text">{{ m.error[:120] }}</div>{% endif %}</span>
+          <span class="pill {{ 'good' if m.status == 'sent' else 'bad' if m.status == 'failed' else '' }}">{{ {'logged': 'test mode'}.get(m.status, m.status) }}</span></li>
+      {% else %}<li class="muted">No messages yet.</li>{% endfor %}</ul></section>
+    <section class="card"><div class="card-head"><h2>How senders use it</h2></div>
+      <div class="card-body small muted stack">
+        <p>When sending, each recipient can get a mobile number, <strong>Also send by: SMS / WhatsApp</strong>, and <strong>Verify identity: SMS code</strong>.</p>
+        <p>The signing link, reminders, identity codes and the "signed by everyone" notice then also go to the phone, in the recipient's language.</p>
+        <p>WhatsApp: messages you start must use a template approved by Meta in your Twilio account.</p>
+      </div></section>
+  </div>
+</div>
+{% endblock %}

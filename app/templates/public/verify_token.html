@@ -1,0 +1,27 @@
+{% extends "public/base_public.html" %}
+{% from "partials/_ui.html" import icon with context %}
+{% block title %}Verification{% endblock %}
+{% block content %}
+{% if d and d.status in ('signed', 'deposited', 'deposit_failed') %}
+<section class="card"><div class="card-body">
+  <div class="verdict good"><div class="icon">{{ icon('check') }}</div>
+    <div><h1>Authentic document</h1><p class="muted">This document was signed electronically through CATICS-SIGN.</p></div></div>
+  <hr>
+  <dl class="kv">
+    <dt>Reference</dt><dd>{{ d.external_reference }}</dd>
+    <dt>Signed by</dt><dd>{{ masked }}</dd>
+    <dt>Signed on</dt><dd>{{ d.signed_at|dt('%d %b %Y, %H:%M:%S') }}</dd>
+    <dt>Document ID</dt><dd class="mono">{{ d.public_id }}</dd>
+    <dt>Certificate</dt><dd class="mono">{{ d.certificate.serial_number if d.certificate else '—' }}</dd>
+    <dt>Fingerprint (SHA-256)</dt><dd class="mono small">{{ d.signed_sha256 }}</dd>
+  </dl>
+</div></section>
+<div class="callout small">To confirm your copy has not been altered, upload it on the <a href="{{ url_for('web.verify_upload') }}">document check page</a>. Its fingerprint must match the one above.</div>
+{% elif d %}
+<section class="card"><div class="card-body"><div class="verdict bad"><div class="icon">{{ icon('x') }}</div>
+  <div><h1>Not signed</h1><p class="muted">This document exists but has no valid signature (status: {{ d.status|status_label }}).</p></div></div></div></section>
+{% else %}
+<section class="card"><div class="card-body"><div class="verdict bad"><div class="icon">{{ icon('x') }}</div>
+  <div><h1>Unknown code</h1><p class="muted">No document matches this verification code. The QR code may be damaged or the document may not be genuine.</p></div></div></div></section>
+{% endif %}
+{% endblock %}

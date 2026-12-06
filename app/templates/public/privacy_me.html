@@ -1,0 +1,44 @@
+{% extends "public/base_public.html" %}
+{% block title %}Your personal data{% endblock %}
+{% block brand_sub %}Your personal data{% endblock %}
+{% block wrap %}wide{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head"><div><h2>Your personal data</h2><div class="sub">{{ email }}</div></div>
+    <form method="post" action="{{ url_for('web.privacy_signout') }}">{{ csrf() }}<button class="btn ghost sm" type="submit">Sign out</button></form></div>
+  <div class="card-body stack">
+    {% if rows %}
+    <p>{{ rows|length }} organisation(s) hold data about you. Download everything in one file, or ask them to erase it.</p>
+    <div><a class="btn primary" href="{{ url_for('web.privacy_export') }}">{{ icon('download') }}Download my data (ZIP)</a></div>
+    {% else %}
+    <p>No organisation on this platform holds documents or contact details for this address.</p>
+    {% endif %}
+  </div>
+</section>
+{% if rows %}
+<form class="card" method="post" action="{{ url_for('web.privacy_erase') }}">{{ csrf() }}
+  <div class="card-head"><div><h2>Ask for erasure</h2><div class="sub">Each organisation decides; it has {{ grace }} days to act</div></div></div>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th></th><th>Organisation</th><th class="num">Documents</th><th>Erasure request</th></tr></thead>
+    <tbody>
+    {% for row in rows %}{% set rq = row.request %}
+      <tr><td>{% if not rq or rq.status in ('completed', 'rejected', 'cancelled') %}<input type="checkbox" name="org" value="{{ row.org.id }}" aria-label="{{ row.org.name }}">{% endif %}</td>
+        <td><strong>{{ row.org.name }}</strong>{% if row.org.privacy_contact %}<div class="muted small">Contact: {{ row.org.privacy_contact }}</div>{% endif %}</td>
+        <td class="num">{{ row.summary.documents }}{% if row.summary.inProgress %}<div class="muted small">{{ row.summary.inProgress }} in progress</div>{% endif %}</td>
+        <td>{% if rq %}<span class="pill {{ {'open': 'info', 'on_hold': 'warn', 'completed': 'good', 'rejected': 'bad'}.get(rq.status, '') }}">{{ {'open': 'Requested', 'on_hold': 'On hold', 'completed': 'Erased', 'rejected': 'Declined', 'cancelled': 'Cancelled'}[rq.status] }}</span>
+            <div class="muted small">{% if rq.status == 'open' %}By {{ rq.due_at|dt('%d %b %Y') }}{% elif rq.admin_note %}{{ rq.admin_note }}{% endif %}</div>
+          {% else %}<span class="muted">—</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% set ns = namespace(open=false) %}{% for row in rows %}{% if not row.request or row.request.status in ('completed', 'rejected', 'cancelled') %}{% set ns.open = true %}{% endif %}{% endfor %}
+  {% if ns.open %}
+  <div class="card-body stack">
+    <div class="callout warn small">Documents you are still asked to sign will be recalled. Signed contracts the organisation must keep by law may be kept, without your contact details in its records.</div>
+    <div class="field"><label for="reason">Reason (optional)</label><textarea id="reason" name="reason" class="plain" maxlength="2000"></textarea></div>
+    <label class="check"><input type="checkbox" name="confirm"> I understand that erased data cannot be recovered</label>
+    <div><button class="btn danger" type="submit">Ask the selected organisations to erase my data</button></div>
+  </div>
+  {% else %}<div class="card-body muted small">Your request has been sent to every organisation. We will e-mail you when each one has answered.</div>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

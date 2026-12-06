@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf, pagination with context %}
+{% block title %}Contacts{% endblock %}
+{% block subheading %}<div class="sub">{{ total|num }} people you send documents to. Recipients are added automatically when you send.</div>{% endblock %}
+{% block actions %}<a class="btn" href="{{ url_for('web.contacts_export', **({'org': org_id} if org_id else {})) }}">{{ icon('download') }}Export CSV</a>{% endblock %}
+{% block content %}
+<div class="grid grid-main">
+  <section class="card">
+    <div class="card-head">
+      <form method="get" class="inline-form" data-autosubmit>
+        {% if is_super %}<div class="field"><label for="org-f">Organisation</label><select id="org-f" name="org"><option value="">All</option>{% for o in orgs %}<option value="{{ o.id }}" {{ 'selected' if org_id == o.id }}>{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
+        <div class="field"><label for="q">Search</label><input id="q" name="q" type="search" value="{{ request.args.get('q', '') }}" placeholder="Name, e-mail or company"></div>
+        <button class="btn" type="submit">Search</button>
+      </form>
+    </div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Name</th><th>E-mail</th><th>Company</th><th class="num">Documents</th><th>Last used</th><th></th></tr></thead>
+      <tbody>
+      {% for c in p.items %}
+        <tr><td class="nowrap"><span class="avatar">{{ c.name[:1]|upper }}</span> {{ c.name }}{% if c.phone %}<div class="muted small">{{ c.phone }}</div>{% endif %}</td>
+          <td>{{ c.email }}</td><td>{{ c.company or '—' }}</td><td class="num">{{ c.documents_sent or 0 }}</td>
+          <td class="muted small">{{ c.last_used_at|dt('%d %b %Y') }}</td>
+          <td class="row-actions"><a class="btn sm ghost" href="{{ url_for('web.contacts', edit=c.id, **({'org': org_id} if org_id else {})) }}">Edit</a>
+            <form method="post" action="{{ url_for('web.contact_delete', cid=c.id) }}" data-confirm="Delete {{ c.name }}?">{{ csrf() }}<button class="btn sm ghost" type="submit" title="Delete">{{ icon('x') }}</button></form></td></tr>
+      {% else %}
+        <tr><td colspan="6" class="empty">No contacts yet. Add one, import a CSV, or just send a document – recipients are saved here.</td></tr>
+      {% endfor %}
+      </tbody></table></div>
+    {{ pagination(p, 'web.contacts') }}
+  </section>
+  <div class="grid">
+    <form class="card" method="post" action="{{ url_for('web.contacts') }}">{{ csrf() }}
+      <div class="card-head"><h2>{{ 'Edit contact' if edit else 'Add a contact' }}</h2></div>
+      <div class="card-body stack">
+        {% if is_super %}<div class="field"><label for="org">Organisation</label><select id="org" name="org" required>{% for o in orgs %}<option value="{{ o.id }}" {{ 'selected' if (edit and edit.client_id == o.id) or org_id == o.id }}>{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
+        <div class="field"><label for="name">Name</label><input id="name" name="name" type="text" value="{{ edit.name if edit else '' }}" required></div>
+        <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" value="{{ edit.email if edit else '' }}" {{ 'readonly' if edit }} required></div>
+        <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="tel" value="{{ edit.phone or '' if edit else '' }}"></div>
+        <div class="field"><label for="company">Company</label><input id="company" name="company" type="text" value="{{ edit.company or '' if edit else '' }}"></div>
+        <div class="field"><label for="notes">Notes</label><textarea id="notes" name="notes" class="plain">{{ edit.notes or '' if edit else '' }}</textarea></div>
+        <div class="row-actions"><button class="btn primary" type="submit">{{ 'Save' if edit else 'Add contact' }}</button>{% if edit %}<a class="btn ghost" href="{{ url_for('web.contacts') }}">Cancel</a>{% endif %}</div>
+      </div>
+    </form>
+    <form class="card" method="post" action="{{ url_for('web.contacts_import') }}" enctype="multipart/form-data">{{ csrf() }}
+      {% if is_super and org_id %}<input type="hidden" name="org" value="{{ org_id }}">{% endif %}
+      <div class="card-head"><div><h2>Import from CSV</h2><div class="sub">Columns: name, email, phone, company</div></div></div>
+      <div class="card-body stack">
+        <div class="field"><label for="csv">CSV file</label><input id="csv" name="csv" type="file" accept=".csv,text/csv" required></div>
+        <button class="btn" type="submit">Import</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

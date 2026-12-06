@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import csrf, icon with context %}
+{% block title %}Instant seal{% endblock %}
+{% block subheading %}<div class="sub">Seal a document for one signatory immediately – the same engine as <code>POST /api/v1/documents/sign</code>. To collect signatures by e-mail, use <a href="{{ url_for('web.send') }}">Request signatures</a>.</div>{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="grid grid-main" id="sign-form">
+  {{ csrf() }}
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>1. Document</h2>
+        <div class="segmented" role="radiogroup">
+          <label><input type="radio" name="source" value="upload" {{ 'checked' if form.get('source', 'upload') == 'upload' }}><span>Upload PDF</span></label>
+          <label><input type="radio" name="source" value="template" {{ 'checked' if form.get('source') == 'template' }}><span>From template</span></label>
+        </div>
+      </div>
+      <div class="card-body">
+        <div data-source="upload" class="field">
+          <label for="pdf">PDF file</label><input id="pdf" type="file" name="pdf" accept="application/pdf">
+          <div class="hint">Unencrypted PDF without JavaScript or attachments, up to {{ config.MAX_UPLOAD_MB }} MB.</div>
+        </div>
+        <div data-source="template" class="hidden">
+          <div class="field"><label for="template">Template</label>
+            <select id="template" name="template" data-fields-url="{{ url_for('web.templates') }}">
+              <option value="">Choose a template…</option>
+              {% for t in templates %}<option value="{{ t.id }}" data-fields="{{ t.fields|join(',') }}" {{ 'selected' if form.get('template') == t.id|string }}>{{ t.name }} · v{{ t.version }}</option>{% endfor %}
+            </select></div>
+          <div class="form-grid" id="template-fields"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>2. Signatory</h2></div>
+      <div class="card-body form-grid">
+        <div class="field"><label for="full_name">Full name</label><input id="full_name" name="full_name" type="text" required value="{{ form.get('full_name', '') }}"></div>
+        <div class="field"><label for="signatory_id">Signatory ID</label><input id="signatory_id" name="signatory_id" type="text" required value="{{ form.get('signatory_id', '') }}"><div class="hint">Customer number in your system</div></div>
+        <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="text" value="{{ form.get('phone', '') }}"></div>
+        <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" value="{{ form.get('email', '') }}"></div>
+        <div class="field"><label for="id_number">ID document number</label><input id="id_number" name="id_number" type="text" value="{{ form.get('id_number', '') }}"></div>
+        <div class="field"><label for="segment">Customer segment</label><input id="segment" name="segment" type="text" placeholder="e.g. OBA" value="{{ form.get('segment', '') }}"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>3. Request</h2></div>
+      <div class="card-body form-grid">
+        {% if is_super %}<div class="field full"><label for="client">Organisation</label><select id="client" name="client" required>
+          {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if form.get('client') == c.id|string }}>{{ c.name }}</option>{% endfor %}</select></div>{% endif %}
+        <div class="field"><label for="external_reference">External reference</label><input id="external_reference" name="external_reference" type="text" required value="{{ form.get('external_reference', '') }}" placeholder="CTR-2026-00001"></div>
+        <div class="field"><label for="channel">Channel</label><select id="channel" name="channel">
+          {% for c in channels %}<option value="{{ c }}" {{ 'selected' if form.get('channel', 'agency') == c }}>{{ c|capitalize }}</option>{% endfor %}</select></div>
+        <div class="field full"><label for="title">Title (optional)</label><input id="title" name="title" type="text" value="{{ form.get('title', '') }}"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>4. Appearance</h2></div>
+      <div class="card-body form-grid">
+        <div class="field"><label for="reason">Reason</label><input id="reason" name="reason" type="text" value="{{ form.get('reason', 'Contract acceptance') }}"></div>
+        <div class="field"><label for="location">Location</label><input id="location" name="location" type="text" value="{{ form.get('location', '') }}" placeholder="Abidjan"></div>
+        <div class="field full"><label for="initials_pages">Initials (paraph)</label><select id="initials_pages" name="initials_pages">
+          <option value="all">Every page</option><option value="all_but_last">Every page except the last</option>
+          <option value="last">Last page only</option><option value="none">No initials</option></select></div>
+        <label class="check full"><input type="checkbox" name="visible" checked> Visible signature block on last page</label>
+        <label class="check full"><input type="checkbox" name="qr" checked> QR code for verification</label>
+        <label class="check full"><input type="checkbox" name="deposit" checked> Deposit to the default target</label>
+      </div>
+    </section>
+    <button class="btn primary" type="submit">{{ icon('sign') }}Sign document</button>
+  </div>
+</form>
+{% endblock %}

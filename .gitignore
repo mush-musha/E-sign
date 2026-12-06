@@ -1,0 +1,12 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+*.p12
+*.pem
+data/
+ftp-data/
+backups/
+*.zip
+.venv/
+instance/

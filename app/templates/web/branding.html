@@ -1,0 +1,79 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Branding &amp; signer experience{% endblock %}
+{% block subheading %}<div class="sub">How {{ org.name }} appears to the people who sign</div>{% endblock %}
+{% block settings_content %}
+{% set oq = {'org': org.id} if is_super else {} %}
+<div class="grid grid-main">
+  <div class="grid">
+    <form class="card" method="post" enctype="multipart/form-data" action="{{ url_for('web.branding', **oq) }}">{{ csrf() }}<input type="hidden" name="action" value="brand">
+      <div class="card-head"><div><h2>Branding</h2><div class="sub">Used in e-mails, on signing pages and on the signature page of documents</div></div></div>
+      <div class="card-body form-grid">
+        <div class="field full"><label>Organisation logo</label>
+          <div class="logo-drop">
+            <div class="preview-box">{% if org.logo_key %}<img id="org-logo-preview" src="{{ url_for('web.brand_logo', cid=org.id) }}" alt="Current logo">{% else %}<img id="org-logo-preview" class="hidden" alt=""><span class="muted" id="org-logo-empty">No logo yet</span>{% endif %}</div>
+            <div class="stack">
+              <label class="btn" for="logo">{{ icon('download') }}{{ 'Replace logo' if org.logo_key else 'Upload logo' }}</label>
+              <input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" data-preview="org-logo-preview" data-empty="org-logo-empty">
+              <span class="muted small">PNG, JPEG or WebP, up to 2 MB. Shown in e-mails, on signing pages, sign links and in your menu. Then press <strong>Save branding</strong>.</span>
+              {% if org.logo_key %}<label class="check small"><input type="checkbox" name="remove_logo"> Remove the logo</label>{% endif %}
+            </div>
+          </div></div>
+        <div class="field"><label for="brand_color">Brand colour</label><input id="brand_color" name="brand_color" type="color" value="{{ org.brand_color or '#1d4ed8' }}" data-preview-color></div>
+        <div class="field"><label>E-mail sender, reply-to and footer</label><a class="btn sm" href="{{ url_for('web.email_settings', **oq) }}">{{ icon('mail') }}E-mail settings</a></div>
+      </div>
+      <div class="card-body"><button class="btn primary" type="submit">Save branding</button></div>
+    </form>
+
+    <form class="card" method="post" action="{{ url_for('web.branding', **oq) }}">{{ csrf() }}<input type="hidden" name="action" value="signer">
+      <div class="card-head"><div><h2>Signer experience</h2><div class="sub">What recipients may do on the signing page</div></div></div>
+      <div class="card-body stack">
+        <h3>Ways to sign</h3>
+        <div class="mode-cards">
+          <label class="mode-card"><input type="checkbox" name="mode_typed" {{ 'checked' if 'typed' in opts.modes }}><span class="mode-sample typed">Awa Koné</span><strong>Type</strong><span class="muted small">Name in a handwriting font</span></label>
+          <label class="mode-card"><input type="checkbox" name="mode_drawn" {{ 'checked' if 'drawn' in opts.modes }}><span class="mode-sample">{{ icon('sign') }}</span><strong>Draw</strong><span class="muted small">With a finger, pen or mouse</span></label>
+          <label class="mode-card"><input type="checkbox" name="mode_uploaded" {{ 'checked' if 'uploaded' in opts.modes }}><span class="mode-sample">{{ icon('download') }}</span><strong>Upload</strong><span class="muted small">Image of a signature</span></label>
+        </div>
+        <h3>Options</h3>
+        <label class="check"><input type="checkbox" name="lock_name" {{ 'checked' if opts.lock_name }}> <span><strong>Lock the typed name</strong> – signers can't change the name the sender entered</span></label>
+        <label class="check"><input type="checkbox" name="allow_decline" {{ 'checked' if opts.allow_decline }}> <span><strong>Allow declining</strong> – with a reason sent to the sender</span></label>
+        <label class="check"><input type="checkbox" name="allow_delegate" {{ 'checked' if opts.allow_delegate }}> <span><strong>Allow delegation</strong> – a recipient can pass the document to someone else</span></label>
+        <button class="btn primary" type="submit">Save signer experience</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="grid">
+    <section class="card preview-card">
+      <div class="card-head"><h2>E-mail preview</h2></div>
+      <div class="card-body">
+        <div class="mail-preview">
+          <div class="mail-meta"><strong>{{ org.email_sender_name or (org.name ~ ' via CATICS-SIGN') }}</strong><span class="muted small">Sign: Employment contract</span></div>
+          <div class="mail-body">
+            <div class="mail-bar brand-bg"></div>
+            <div class="mail-inner">
+              {% if org.logo_key %}<img class="mail-logo" src="{{ url_for('web.brand_logo', cid=org.id) }}" alt="">{% else %}<div class="mail-org">{{ org.name }}</div>{% endif %}
+              <p><strong>Please sign: Employment contract</strong></p>
+              <p class="muted small">Hello Awa, {{ org.name }} has sent you a document to sign.</p>
+              <span class="mail-button brand-bg">Review and sign</span>
+              <p class="mail-footer">{{ org.email_footer or '' }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card preview-card">
+      <div class="card-head"><h2>Signing page preview</h2></div>
+      <div class="card-body">
+        <div class="sign-preview">
+          <div class="sp-top">{% if org.logo_key %}<img class="mail-logo" src="{{ url_for('web.brand_logo', cid=org.id) }}" alt="">{% else %}<strong>{{ org.name }}</strong>{% endif %}</div>
+          <div class="sp-page"><div class="sp-line"></div><div class="sp-line"></div><div class="sp-line short"></div><div class="sp-sign brand-border">Sign here</div></div>
+          <div class="sp-modes">{% for m in opts.modes %}<span class="tag">{{ {'typed': 'Type', 'drawn': 'Draw', 'uploaded': 'Upload'}[m] }}</span>{% endfor %}
+            {% if opts.allow_decline %}<span class="tag">Decline</span>{% endif %}{% if opts.allow_delegate %}<span class="tag">Delegate</span>{% endif %}</div>
+          <span class="mail-button brand-bg">Sign document</span>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

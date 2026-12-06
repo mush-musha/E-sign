@@ -1,0 +1,15 @@
+{% set o = (b.options if b is defined and b else {}) or {} %}
+<section class="card"><div class="card-head"><h2>Options</h2></div><div class="card-body form-grid">
+  <div class="field full"><label for="message">Message to recipients</label><textarea id="message" name="message" class="plain">{{ o.message or '' }}</textarea></div>
+  <div class="field"><label for="expires_days">Expires after (days)</label><input id="expires_days" name="expires_days" type="number" min="1" max="365" value="{{ o.expires_days or config.AGREEMENT_DEFAULT_EXPIRY_DAYS }}"></div>
+  <div class="field"><label for="reminder_days">Remind every (days)</label><input id="reminder_days" name="reminder_days" type="number" min="1" max="30" value="{{ o.reminder_days or 3 }}"></div>
+  <div class="field full"><label for="auth">Verify identity</label><select id="auth" name="auth">
+    <option value="none">No check</option><option value="email_otp" {{ 'selected' if o.auth == 'email_otp' }}>E-mail code</option>
+    {% if sms_on %}<option value="sms_otp" {{ 'selected' if o.auth == 'sms_otp' }}>SMS code (needs a mobile column)</option>{% endif %}</select></div>
+  {% if sms_on %}<div class="field full"><label for="notify">Also send the link by</label><select id="notify" name="notify">
+    <option value="email">E-mail only</option><option value="sms" {{ 'selected' if o.notify == 'sms' }}>SMS</option><option value="whatsapp" {{ 'selected' if o.notify == 'whatsapp' }}>WhatsApp</option></select></div>{% endif %}
+  <div class="field full"><label for="pdf_language">Signature page and certificate</label><select id="pdf_language" name="pdf_language">
+    <option value="">Organisation's language</option>{% for code, label in languages.items() %}<option value="{{ code }}" {{ 'selected' if o.pdf_language == code }}>{{ label }}</option>{% endfor %}</select></div>
+  <label class="check full"><input type="checkbox" name="initials" {{ 'checked' if o.initials }}> Initials on every page</label>
+  <label class="check full"><input type="checkbox" name="deposit" {{ 'checked' if o.deposit }}> Deposit each completed document to the default archive</label>
+</div></section>

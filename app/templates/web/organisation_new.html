@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Register an organisation{% endblock %}
+{% block subheading %}<div class="sub">Creates an active organisation and its first administrator</div>{% endblock %}
+{% block content %}
+<form class="card" method="post">{{ csrf() }}
+  <div class="card-head"><h2>Organisation</h2></div>
+  <div class="card-body form-grid">
+    <div class="field"><label for="name">Name</label><input id="name" name="name" type="text" required value="{{ form.get('name', '') }}"></div>
+    <div class="field"><label for="sector">Sector</label><input id="sector" name="sector" type="text" value="{{ form.get('sector', '') }}" placeholder="Insurance, banking, telecom…"></div>
+    <div class="field"><label for="country">Country</label><input id="country" name="country" type="text" value="{{ form.get('country', '') }}"></div>
+    <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="text" value="{{ form.get('phone', '') }}"></div>
+    <div class="field"><label for="quota">Signature quota (blank = platform default)</label><input id="quota" name="quota" type="number" min="0" value="{{ form.get('quota', '') }}"></div>
+  </div>
+  <div class="card-head"><h2>First administrator</h2></div>
+  <div class="card-body form-grid">
+    <div class="field"><label for="admin_name">Full name</label><input id="admin_name" name="admin_name" type="text" required value="{{ form.get('admin_name', '') }}"></div>
+    <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" required value="{{ form.get('email', '') }}"></div>
+    <div class="field full"><label for="password">Initial password (blank = generate one)</label><input id="password" name="password" type="text" minlength="10" autocomplete="off"><div class="hint">The password is shown once after saving. A welcome e-mail is sent.</div></div>
+  </div>
+  <div class="card-body actions"><button class="btn primary" type="submit">{{ icon('plus') }}Register organisation</button><a class="btn ghost" href="{{ url_for('web.organisations') }}">Cancel</a></div>
+</form>
+{% endblock %}

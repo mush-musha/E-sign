@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf, stepper with context %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block subheading %}<div class="sub">Draft · {{ d.page_count }} page{{ 's' if d.page_count != 1 }}{% if d.template %} · from template {{ d.template.name }}{% endif %}</div>{% endblock %}
+{% block content %}
+{{ stepper(steps, step) }}
+<form method="post" class="wizard-card card" id="recipients-form">{{ csrf() }}
+  <div class="card-head"><div><h2>Who needs to sign?</h2><div class="sub">Add signers, approvers and people who get a copy</div></div>
+    <label class="switch"><input type="checkbox" id="order-toggle" {{ 'checked' if d.routing != 'parallel' }}><span></span> Sign in order</label>
+    <input type="hidden" name="routing" id="routing" value="{{ d.routing or 'sequential' }}">
+  </div>
+  <div class="card-body">
+    <div id="recipients" data-ordered="{{ '1' if d.routing != 'parallel' }}">
+      {% for r in d.recipients %}
+      <div class="recipient-row{{ ' has-role' if r.role_key }}" draggable="true">
+        <span class="drag" title="Drag to reorder">⋮⋮</span>
+        <div class="num-badge" data-num>{{ loop.index }}</div>
+        <input type="hidden" name="r_id" value="{{ r.id }}">
+        {% if r.role_name %}<div class="role-chip" title="Template role">{{ r.role_name }}</div>{% endif %}
+        <div class="field"><label>Name</label><input name="r_name" type="text" list="contact-names" autocomplete="off" value="{{ r.name }}" required></div>
+        <div class="field"><label>E-mail</label><input name="r_email" type="email" list="contact-emails" autocomplete="off" value="{{ r.email }}" required></div>
+        <div class="field"><label>Action</label><select name="r_role">
+          <option value="signer" {{ 'selected' if r.role == 'signer' }}>Needs to sign</option>
+          <option value="approver" {{ 'selected' if r.role == 'approver' }}>Approver</option>
+          <option value="cc" {{ 'selected' if r.role == 'cc' }}>Receives a copy</option></select></div>
+        <div class="field"><label>Verify identity</label><select name="r_auth" data-auth>
+          <option value="none" {{ 'selected' if r.auth_method == 'none' }}>No</option>
+          <option value="email_otp" {{ 'selected' if r.auth_method == 'email_otp' }}>E-mail code</option>
+          {% if sms_on %}<option value="sms_otp" {{ 'selected' if r.auth_method == 'sms_otp' }}>SMS code</option>{% endif %}
+          <option value="access_code" {{ 'selected' if r.auth_method == 'access_code' }}>Access code</option></select></div>
+        <div class="field"><label>Access code</label><input name="r_code" type="text" placeholder="—" data-code {{ '' if r.auth_method == 'access_code' else 'disabled' }}></div>
+        <div class="field"><label>Language</label><select name="r_lang">{% for code, label in languages.items() %}<option value="{{ code }}" {{ 'selected' if (r.language or d.client.language or lang) == code }}>{{ label }}</option>{% endfor %}</select></div>
+        {% if sms_on %}
+        <div class="field"><label>Mobile</label><input name="r_phone" type="tel" value="{{ r.phone or '' }}" placeholder="+228 90 00 00 00" autocomplete="off"></div>
+        <div class="field"><label>Also send by</label><select name="r_notify"><option value="email">E-mail only</option><option value="sms" {{ 'selected' if r.notify_channel == 'sms' }}>+ SMS</option>{% if whatsapp_on %}<option value="whatsapp" {{ 'selected' if r.notify_channel == 'whatsapp' }}>+ WhatsApp</option>{% endif %}</select></div>
+        {% endif %}
+        <button class="btn sm ghost" type="button" data-remove title="Remove">{{ icon('x') }}</button>
+      </div>
+      {% endfor %}
+    </div>
+    <template id="recipient-template">
+      <div class="recipient-row" draggable="true">
+        <span class="drag" title="Drag to reorder">⋮⋮</span>
+        <div class="num-badge" data-num>1</div>
+        <input type="hidden" name="r_id" value="">
+        <div class="field"><label>Name</label><input name="r_name" type="text" list="contact-names" autocomplete="off" required></div>
+        <div class="field"><label>E-mail</label><input name="r_email" type="email" list="contact-emails" autocomplete="off" required></div>
+        <div class="field"><label>Action</label><select name="r_role"><option value="signer">Needs to sign</option><option value="approver">Approver</option><option value="cc">Receives a copy</option></select></div>
+        <div class="field"><label>Verify identity</label><select name="r_auth" data-auth><option value="none">No</option><option value="email_otp">E-mail code</option>{% if sms_on %}<option value="sms_otp">SMS code</option>{% endif %}<option value="access_code">Access code</option></select></div>
+        <div class="field"><label>Access code</label><input name="r_code" type="text" placeholder="—" data-code disabled></div>
+        <div class="field"><label>Language</label><select name="r_lang">{% for code, label in languages.items() %}<option value="{{ code }}" {{ 'selected' if (d.client.language or lang) == code }}>{{ label }}</option>{% endfor %}</select></div>
+        {% if sms_on %}
+        <div class="field"><label>Mobile</label><input name="r_phone" type="tel" placeholder="+228 90 00 00 00" autocomplete="off"></div>
+        <div class="field"><label>Also send by</label><select name="r_notify"><option value="email">E-mail only</option><option value="sms">+ SMS</option>{% if whatsapp_on %}<option value="whatsapp">+ WhatsApp</option>{% endif %}</select></div>
+        {% endif %}
+        <button class="btn sm ghost" type="button" data-remove title="Remove">{{ icon('x') }}</button>
+      </div>
+    </template>
+    <div class="row-actions">
+      <button class="btn sm" type="button" id="add-recipient">{{ icon('plus') }}Add recipient</button>
+      <button class="btn sm ghost" type="button" id="add-me" data-name="{{ current_user.name }}" data-email="{{ current_user.email }}">Add me</button>
+    </div>
+    <datalist id="contact-emails">{% for c in contacts %}<option value="{{ c.email }}" data-name="{{ c.name }}">{{ c.name }}</option>{% endfor %}</datalist>
+    <datalist id="contact-names">{% for c in contacts %}<option value="{{ c.name }}" data-email="{{ c.email }}">{{ c.email }}</option>{% endfor %}</datalist>
+    <hr>
+    <div class="field"><label for="message">Note to all recipients</label><textarea id="message" name="message" class="plain" placeholder="Please review and sign.">{{ d.message or '' }}</textarea></div>
+  </div>
+  <div class="wizard-foot">
+    <button class="btn ghost" type="submit" name="go" value="close" formnovalidate>Save as draft &amp; close</button>
+    <span></span>
+    <button class="btn primary" type="submit" name="go" value="next">Continue to place fields {{ icon('send') }}</button>
+  </div>
+</form>
+<form method="post" action="{{ url_for('web.draft_discard', public_id=d.public_id) }}" data-confirm="Delete this draft?" class="center">{{ csrf() }}<button class="btn sm ghost danger" type="submit">Delete draft</button></form>
+{% endblock %}

@@ -1,0 +1,369 @@
+openapi: 3.0.3
+info:
+  title: CATICS-SIGN API
+  version: "2.0.0"
+  description: |
+    Electronic signature API: qualified PAdES signatures with timestamp, initials, custom appearance,
+    QR code, templates and sealed documents; retrieval; business statistics; deposit to FTP/SFTP/directory;
+    certificate information.
+
+    **Authentication** – either exchange your `client_id` / `client_secret` for a bearer token at `POST /auth/token`
+    and send `Authorization: Bearer <token>`, or create a long-lived API key in the console (Settings → API keys)
+    and send it directly: `Authorization: Bearer csk_<prefix>_<secret>`.
+
+    **Idempotency** – every signing request needs an `Idempotency-Key` header. Retrying with the same key and the
+    same body returns the original document (HTTP 200, `replayed: true`); the same key with a different body
+    returns `409 DUPLICATE_REQUEST`.
+
+    **Errors** – `{"status": "error", "error": {"code", "message", "field"}}`. Codes: UNAUTHORIZED, FORBIDDEN,
+    NOT_FOUND, VALIDATION_ERROR, INVALID_PDF, UNSAFE_PDF, FILE_TOO_LARGE, TEMPLATE_NOT_FOUND, SIGNATORY_NOT_FOUND,
+    DUPLICATE_REQUEST, CERT_NOT_CONFIGURED, CERT_EXPIRED, CERT_REVOKED, QUOTA_EXHAUSTED, TIMESTAMP_FAILED,
+    SIGNING_FAILED, DEPOSIT_TARGET_NOT_FOUND, DEPOSIT_FAILED, BATCH_TOO_LARGE.
+
+    **Agreements** – `POST /agreements` sends a document to several recipients (signers, approvers, copies) who
+    sign in the browser from an e-mail link, in order or in parallel, with optional e-mail code or access code.
+    On completion the document gets a signature page and a certificate of completion and is sealed.
+
+    **Webhooks** – when `callbackUrl` is set, events `document.signed`, `document.failed`, `document.deposited`,
+    `document.deposit_failed`, `agreement.declined`, `agreement.cancelled`, `agreement.expired` are POSTed with header `X-Catics-Signature: sha256=<HMAC-SHA256(body, webhook_secret)>`.
+servers:
+  - url: /api/v1
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  parameters:
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, maxLength: 120}}
+    DocumentId: {name: documentId, in: path, required: true, schema: {type: string, format: uuid}}
+    From: {name: from, in: query, schema: {type: string, format: date}, description: Default 29 days before `to`}
+    To: {name: to, in: query, schema: {type: string, format: date}, description: Default today (UTC)}
+    Channel: {name: channel, in: query, schema: {$ref: "#/components/schemas/Channel"}}
+    Segment: {name: segment, in: query, schema: {type: string, default: OBA}}
+  schemas:
+    Channel: {type: string, enum: [web, mobile, agency, partner, other]}
+    Signatory:
+      type: object
+      required: [signatoryId, fullName]
+      properties:
+        signatoryId: {type: string, description: Customer number in the client system}
+        fullName: {type: string}
+        idNumber: {type: string}
+        phone: {type: string}
+        email: {type: string}
+        segment: {type: string, example: OBA}
+    Appearance:
+      type: object
+      description: Coordinates are PDF points from the TOP-LEFT of the page. Page -1 = last page.
+      properties:
+        visible: {type: boolean, default: true}
+        page: {type: integer, default: -1}
+        x: {type: number}
+        y: {type: number}
+        width: {type: number, default: 210}
+        height: {type: number, default: 72}
+        text: {type: string, description: Replaces the default text (one line per \n)}
+        imageBase64: {type: string, description: PNG/JPEG of a handwritten signature or stamp}
+        reason: {type: string}
+        location: {type: string}
+        showName: {type: boolean, default: true}
+        showDate: {type: boolean, default: true}
+    Initials:
+      type: object
+      properties:
+        enabled: {type: boolean, default: true}
+        pages: {oneOf: [{type: string, enum: [all, last, all_but_last]}, {type: array, items: {type: integer}}], default: all}
+        text: {type: string, description: Defaults to the signatory's initials}
+        imageBase64: {type: string}
+        x: {type: number}
+        y: {type: number}
+        width: {type: number, default: 58}
+        height: {type: number, default: 24}
+    QrCode:
+      type: object
+      properties:
+        enabled: {type: boolean, default: true}
+        page: {type: integer, default: -1}
+        x: {type: number}
+        y: {type: number}
+        size: {type: number, default: 64}
+    SignRequest:
+      type: object
+      required: [externalReference, channel, signatory, document]
+      properties:
+        externalReference: {type: string, example: CTR-2026-00001}
+        title: {type: string}
+        channel: {$ref: "#/components/schemas/Channel"}
+        document: {type: string, format: byte, description: Base64 PDF}
+        signatory: {$ref: "#/components/schemas/Signatory"}
+        signatureAppearance: {$ref: "#/components/schemas/Appearance"}
+        initials: {$ref: "#/components/schemas/Initials"}
+        qrCode: {$ref: "#/components/schemas/QrCode"}
+        timestamp: {type: boolean, default: true}
+        consent:
+          type: object
+          properties:
+            mode: {type: string, enum: [none, otp], default: none, description: otp = wait for the signatory's one-time code}
+            ip: {type: string}
+            userAgent: {type: string}
+            acceptedAt: {type: string, format: date-time}
+        deposit:
+          description: '"default" (client default target), false, or {"targetId": n}'
+          oneOf: [{type: string, enum: [default]}, {type: boolean}, {type: object, properties: {targetId: {type: integer}}}]
+        callbackUrl: {type: string, format: uri}
+    Document:
+      type: object
+      properties:
+        documentId: {type: string, format: uuid}
+        externalReference: {type: string}
+        status: {type: string, enum: [received, awaiting_signature, processing, signed, failed, deposited, deposit_failed]}
+        channel: {$ref: "#/components/schemas/Channel"}
+        signatoryId: {type: string}
+        createdAt: {type: string, format: date-time}
+        signedAt: {type: string, format: date-time, nullable: true}
+        depositedAt: {type: string, format: date-time, nullable: true}
+        originalSha256: {type: string}
+        signedSha256: {type: string, nullable: true}
+        certificateSerial: {type: string, nullable: true}
+        verifyUrl: {type: string}
+        downloadUrl: {type: string, nullable: true}
+        debugOtp: {type: string, description: Only when OTP_DEBUG=true}
+    Error:
+      type: object
+      properties:
+        status: {type: string, example: error}
+        error: {type: object, properties: {code: {type: string}, message: {type: string}, field: {type: string}}}
+  responses:
+    Doc:
+      description: Document
+      content: {application/json: {schema: {type: object, properties: {status: {type: string}, data: {$ref: "#/components/schemas/Document"}}}}}
+    Err:
+      description: Error
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+security: [{bearer: []}]
+paths:
+  /auth/token:
+    post:
+      summary: Get an access token (OAuth 2.0 client credentials)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {client_id: {type: string}, client_secret: {type: string}, grant_type: {type: string, default: client_credentials}}}
+      responses:
+        "200": {description: Token, content: {application/json: {schema: {type: object, properties: {access_token: {type: string}, token_type: {type: string}, expires_in: {type: integer}}}}}}
+        "401": {$ref: "#/components/responses/Err"}
+  /documents/sign:
+    post:
+      summary: Sign a PDF (FR-SUB, FR-SIG)
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        content:
+          application/json: {schema: {$ref: "#/components/schemas/SignRequest"}}
+          multipart/form-data:
+            schema: {type: object, properties: {document: {type: string, format: binary}, payload: {type: string, description: SignRequest JSON without "document"}}}
+      responses:
+        "201": {$ref: "#/components/responses/Doc"}
+        "202": {description: Awaiting the signatory's OTP}
+        "200": {description: Idempotent replay}
+        "409": {$ref: "#/components/responses/Err"}
+        "422": {$ref: "#/components/responses/Err"}
+  /documents/sign-from-template:
+    post:
+      summary: Generate a document from a template and sign it (FR-SIG-09)
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: "#/components/schemas/SignRequest"}
+                - type: object
+                  properties:
+                    templateId: {type: integer}
+                    templateCode: {type: string}
+                    data: {type: object, additionalProperties: {type: string}}
+                    strictFields: {type: boolean, default: false}
+      responses:
+        "201": {$ref: "#/components/responses/Doc"}
+        "404": {$ref: "#/components/responses/Err"}
+  /documents/sign/batch:
+    post:
+      summary: Sign up to MAX_BATCH documents (FR-SUB-07)
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {documents: {type: array, items: {allOf: [{$ref: "#/components/schemas/SignRequest"}, {type: object, properties: {idempotencyKey: {type: string}}}]}}}}
+      responses:
+        "200": {description: All succeeded}
+        "207": {description: "Some items failed – see results[].httpStatus"}
+  /documents/{documentId}:
+    get:
+      summary: Download the signed PDF (FR-RET-01)
+      parameters: [{$ref: "#/components/parameters/DocumentId"}, {name: format, in: query, schema: {type: string, enum: [base64]}}]
+      responses:
+        "200": {description: PDF, content: {application/pdf: {schema: {type: string, format: binary}}}}
+        "403": {$ref: "#/components/responses/Err"}
+        "404": {$ref: "#/components/responses/Err"}
+  /documents/{documentId}/status:
+    get:
+      summary: Status and deposit result (FR-RET-03)
+      parameters: [{$ref: "#/components/parameters/DocumentId"}]
+      responses: {"200": {$ref: "#/components/responses/Doc"}}
+  /documents/{documentId}/evidence:
+    get:
+      summary: Evidence file – hashes, certificate, timestamp, consent, deposits (FR-RET-05)
+      parameters: [{$ref: "#/components/parameters/DocumentId"}]
+      responses: {"200": {description: Evidence}}
+  /documents/{documentId}/confirm:
+    post:
+      summary: Confirm the signatory's OTP and sign (FR-IDV-02)
+      parameters: [{$ref: "#/components/parameters/DocumentId"}]
+      requestBody: {content: {application/json: {schema: {type: object, properties: {otp: {type: string}, ip: {type: string}, userAgent: {type: string}}}}}}
+      responses: {"200": {$ref: "#/components/responses/Doc"}, "422": {$ref: "#/components/responses/Err"}}
+  /documents/{documentId}/otp:
+    post:
+      summary: Issue a new OTP
+      parameters: [{$ref: "#/components/parameters/DocumentId"}]
+      responses: {"200": {$ref: "#/components/responses/Doc"}}
+  /documents/{documentId}/deposit:
+    post:
+      summary: Re-trigger deposit (FR-DEP-07)
+      parameters: [{$ref: "#/components/parameters/DocumentId"}]
+      requestBody: {content: {application/json: {schema: {type: object, properties: {targetId: {type: integer}}}}}}
+      responses: {"202": {$ref: "#/components/responses/Doc"}}
+  /signatories/{signatoryId}/documents:
+    get:
+      summary: Signed documents of a signatory (FR-RET-02)
+      parameters:
+        - {name: signatoryId, in: path, required: true, schema: {type: string}}
+        - {$ref: "#/components/parameters/From"}
+        - {$ref: "#/components/parameters/To"}
+        - {name: page, in: query, schema: {type: integer, default: 1}}
+        - {name: pageSize, in: query, schema: {type: integer, default: 20, maximum: 100}}
+        - {name: signedOnly, in: query, schema: {type: boolean, default: true}}
+      responses: {"200": {description: Paged list}}
+  /stats/summary:
+    get:
+      summary: General statistics (FR-BI-03)
+      parameters: [{$ref: "#/components/parameters/From"}, {$ref: "#/components/parameters/To"}, {$ref: "#/components/parameters/Channel"}, {name: templateId, in: query, schema: {type: integer}}]
+      responses: {"200": {description: Statistics}}
+  /stats/oba-contracts:
+    get:
+      summary: Number and % of segment customers who signed their contracts (FR-BI-01)
+      parameters: [{$ref: "#/components/parameters/From"}, {$ref: "#/components/parameters/To"}, {$ref: "#/components/parameters/Segment"}, {$ref: "#/components/parameters/Channel"}]
+      responses: {"200": {description: Statistics}}
+  /stats/oba-contracts/by-channel:
+    get:
+      summary: Same, by channel (FR-BI-02)
+      parameters: [{$ref: "#/components/parameters/From"}, {$ref: "#/components/parameters/To"}, {$ref: "#/components/parameters/Segment"}]
+      responses: {"200": {description: Statistics}}
+  /certificate:
+    get:
+      summary: Serial number, validity and status of the signing certificate (FR-CRT-03/04)
+      responses: {"200": {description: Certificate}}
+  /certificate/usage:
+    get:
+      summary: Volume used / remaining and documents signed (FR-CRT-01/02/05)
+      parameters: [{$ref: "#/components/parameters/From"}, {$ref: "#/components/parameters/To"}]
+      responses: {"200": {description: Usage}}
+  /verify:
+    post:
+      summary: Validate an uploaded signed PDF (FR-VER-02)
+      security: []
+      requestBody:
+        content:
+          application/json: {schema: {type: object, properties: {document: {type: string, format: byte}}}}
+          multipart/form-data: {schema: {type: object, properties: {document: {type: string, format: binary}}}}
+      responses: {"200": {description: Validation report}}
+  /verify/{token}:
+    get:
+      summary: Result behind a document's QR code (FR-VER-01)
+      security: []
+      parameters: [{name: token, in: path, required: true, schema: {type: string}}]
+      responses: {"200": {description: Verification}, "404": {$ref: "#/components/responses/Err"}}
+  /agreements:
+    post:
+      summary: Send a document to recipients for e-signature (Adobe Sign-style agreement)
+      parameters: [{name: Idempotency-Key, in: header, required: false, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, recipients]
+              properties:
+                title: {type: string}
+                document: {type: string, format: byte, description: Base64 PDF (or templateId/templateCode + data)}
+                templateId: {type: integer}
+                templateCode: {type: string}
+                data: {type: object, additionalProperties: {type: string}}
+                routing: {type: string, enum: [sequential, parallel], default: sequential}
+                message: {type: string}
+                expiresInDays: {type: integer, default: 30}
+                reminderEveryDays: {type: integer}
+                initials: {type: boolean, default: false, description: Signers' initials on every page}
+                channel: {$ref: "#/components/schemas/Channel"}
+                segment: {type: string}
+                externalReference: {type: string}
+                callbackUrl: {type: string, format: uri}
+                deposit: {description: '"default", false or {"targetId": n}'}
+                sendAt: {type: string, format: date-time, description: Schedule the sending (ISO 8601 with time zone). The agreement stays "scheduled" until then.}
+                saveToDrive: {type: boolean, description: Save the completed document to the organisation's Google Drive (default = organisation setting)}
+                saveContacts: {type: boolean, default: true, description: Add recipients to the organisation's contacts}
+                recipients:
+                  type: array
+                  maxItems: 25
+                  items:
+                    type: object
+                    required: [name, email]
+                    properties:
+                      name: {type: string}
+                      email: {type: string, format: email}
+                      role: {type: string, enum: [signer, approver, cc], default: signer}
+                      order: {type: integer, description: Same order = signs in parallel within a sequential flow}
+                      authMethod: {type: string, enum: [none, email_otp, sms_otp, access_code], default: none}
+                      phone: {type: string, description: Mobile number (E.164, or local with the default country code). Needed for SMS / WhatsApp.}
+                      notifyBy: {type: string, enum: [email, sms, whatsapp], default: email, description: Also send the signing link and reminders by SMS or WhatsApp}
+                      language: {type: string, enum: [en, fr], description: Language of e-mails, SMS and the signing page}
+                      accessCode: {type: string}
+                      phone: {type: string}
+                      segment: {type: string}
+                      signatoryId: {type: string}
+                      placement: {type: object, description: '{page, x, y, width, height} – top-left coordinates in points; omitted = signature page'}
+      responses:
+        "201": {description: Agreement created and first recipients e-mailed}
+        "200": {description: Idempotent replay}
+        "422": {$ref: "#/components/responses/Err"}
+    get:
+      summary: List agreements
+      parameters: [{name: status, in: query, schema: {type: string}}, {name: page, in: query, schema: {type: integer}}, {name: pageSize, in: query, schema: {type: integer}}]
+      responses: {"200": {description: Paged list}}
+  /agreements/{documentId}:
+    get:
+      summary: Agreement with recipient statuses (who has viewed, signed, declined…)
+      parameters: [{$ref: "#/components/parameters/DocumentId"}]
+      responses: {"200": {description: Agreement}}
+  /agreements/{documentId}/remind:
+    post:
+      summary: E-mail a reminder to the recipients currently expected to act
+      parameters: [{$ref: "#/components/parameters/DocumentId"}]
+      responses: {"200": {description: Reminded}}
+  /agreements/{documentId}/cancel:
+    post:
+      summary: Cancel an agreement that is out for signature
+      parameters: [{$ref: "#/components/parameters/DocumentId"}]
+      requestBody: {content: {application/json: {schema: {type: object, properties: {reason: {type: string}}}}}}
+      responses: {"200": {description: Cancelled}}
+  /agreements/{documentId}/audit-report:
+    get:
+      summary: Certificate of completion / audit trail as PDF
+      parameters: [{$ref: "#/components/parameters/DocumentId"}]
+      responses: {"200": {description: PDF, content: {application/pdf: {schema: {type: string, format: binary}}}}}
+  /templates:
+    get:
+      summary: Templates available to the client
+      responses: {"200": {description: List}}
+  /health:
+    get:
+      summary: Liveness / readiness
+      security: []
+      responses: {"200": {description: OK}, "503": {description: Degraded}}

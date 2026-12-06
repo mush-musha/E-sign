@@ -1,0 +1,111 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}{{ 'E-mail' if org else 'Mail server' }}{% endblock %}
+{% block subheading %}<div class="sub">{% if org %}How {{ org.name }} sends e-mails: sender, notifications and mail server{% else %}The server the platform uses to send every e-mail (organisations can use their own){% endif %}</div>{% endblock %}
+{% block settings_content %}
+{% set oq = {'org': org.id} if is_super and org else {} %}
+{% set own = org and cfg and cfg.enabled %}
+
+<section class="card status-card">
+  <div class="card-body status-row">
+    {% if active %}
+      <span class="status-dot good"></span>
+      <div><strong>E-mails are sent</strong> through <code>{{ active.host }}:{{ active.port }}</code> from <code>{{ active.from_email }}</code>
+        <div class="muted small">{{ {'organisation': 'Your own mail server', 'platform': 'Platform mail server (console settings)', 'env': 'Platform mail server (.env file)'}[active.source] }}</div></div>
+    {% else %}
+      <span class="status-dot warn"></span>
+      <div><strong>No mail server configured</strong> – e-mails are only kept in the <a href="{{ url_for('web.outbox') }}">E-mail outbox</a> and are not delivered.
+        <div class="muted small">{{ 'Ask the platform administrator to set one up, or use your own server below.' if org else 'Fill in the server below to start delivering e-mails.' }}</div></div>
+    {% endif %}
+  </div>
+</section>
+
+<div class="grid grid-main">
+  <div class="grid">
+    {% if org %}
+    <form class="card" method="post" action="{{ url_for('web.email_settings', **oq) }}">{{ csrf() }}<input type="hidden" name="action" value="sender">
+      <div class="card-head"><div><h2>Sender &amp; notifications</h2><div class="sub">Applies to every e-mail sent for {{ org.name }}</div></div></div>
+      <div class="card-body form-grid">
+        <div class="field"><label for="email_sender_name">Sender name</label><input id="email_sender_name" name="email_sender_name" type="text" maxlength="120" value="{{ org.email_sender_name or '' }}" placeholder="{{ org.name }} via CATICS-SIGN"></div>
+        <div class="field"><label for="reply_to">Reply-to address</label><input id="reply_to" name="reply_to" type="email" value="{{ org.reply_to or '' }}" placeholder="contracts@example.com"></div>
+        <div class="field"><label for="org_language">Language of e-mails and signing pages</label><select id="org_language" name="language">{% for code, label in languages.items() %}<option value="{{ code }}" {{ 'selected' if (org.language or 'en') == code }}>{{ label }}</option>{% endfor %}</select><div class="hint">Default for recipients; each recipient can be set when sending and can switch on the signing page</div></div>
+        <div class="field full"><label for="email_footer">Footer</label><textarea id="email_footer" name="email_footer" class="plain" maxlength="1000" placeholder="Company address, legal mention, support line…">{{ org.email_footer or '' }}</textarea></div>
+        <div class="full stack">
+          <div class="fe-title">Send e-mails when</div>
+          <label class="check"><input type="checkbox" name="sender_on_view" {{ 'checked' if prefs.sender_on_view }}> <span>A recipient <strong>opens</strong> a document – to the sender</span></label>
+          <label class="check"><input type="checkbox" name="sender_on_sign" {{ 'checked' if prefs.sender_on_sign }}> <span>A recipient <strong>signs or approves</strong> – to the sender</span></label>
+          <label class="check"><input type="checkbox" name="completed_copy" {{ 'checked' if prefs.completed_copy }}> <span>A document is <strong>completed</strong> – a copy to every recipient</span></label>
+          <label class="check"><input type="checkbox" name="attach_pdf" {{ 'checked' if prefs.attach_pdf }}> <span><strong>Attach the signed PDF</strong> to completion e-mails (otherwise a download link)</span></label>
+          <p class="muted small">Signing requests, reminders, identity codes, declines and expiry notices are always sent.</p>
+        </div>
+      </div>
+      <div class="card-body"><button class="btn primary" type="submit">Save</button></div>
+    </form>
+    {% endif %}
+
+    <form class="card" method="post" action="{{ url_for('web.email_settings', **oq) }}" id="smtp-form">{{ csrf() }}
+      <div class="card-head"><div><h2>{{ 'Mail server' if not org else 'Use your own mail server' }}</h2>
+        <div class="sub">{{ 'SMTP account used to deliver e-mails' if not org else 'Optional – send from your own domain (e.g. Google Workspace, Microsoft 365, Zoho Mail)' }}</div></div>
+        {% if org %}<label class="switch"><input type="checkbox" name="use_own" id="use-own" {{ 'checked' if own }}><span></span> {{ 'On' if own else 'Off' }}</label>{% endif %}
+      </div>
+      <div class="card-body stack {{ 'hidden' if org and not own }}" id="smtp-fields">
+        <div class="field"><label>Quick setup</label>
+          <div class="preset-row">{% for key in presets %}<button class="btn sm" type="button" data-preset="{{ key }}" data-host="{{ presets[key][0] }}" data-port="{{ presets[key][1] }}" data-security="{{ presets[key][2] }}">{{ {'gmail': 'Gmail / Workspace', 'outlook': 'Microsoft 365', 'zoho': 'Zoho Mail', 'sendgrid': 'SendGrid', 'mailgun': 'Mailgun', 'ses': 'Amazon SES'}[key] }}</button>{% endfor %}</div></div>
+        <div class="form-grid">
+          <div class="field"><label for="host">SMTP server</label><input id="host" name="host" type="text" value="{{ cfg.host if cfg else '' }}" placeholder="smtp.example.com"></div>
+          <div class="field"><label for="port">Port</label><input id="port" name="port" type="number" min="1" max="65535" value="{{ cfg.port if cfg else 587 }}"></div>
+          <div class="field"><label for="security">Encryption</label><select id="security" name="security">
+            {% for v, l in [('starttls', 'STARTTLS (port 587)'), ('ssl', 'SSL/TLS (port 465)'), ('none', 'None (not recommended)')] %}<option value="{{ v }}" {{ 'selected' if (cfg.security if cfg else 'starttls') == v }}>{{ l }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="username">Username</label><input id="username" name="username" type="text" autocomplete="off" value="{{ cfg.username or '' if cfg else '' }}" placeholder="Often your full e-mail address"></div>
+          <div class="field"><label for="password">Password / app password</label><input id="password" name="password" type="password" autocomplete="new-password" placeholder="{{ '•••••••• (saved – leave empty to keep)' if cfg and cfg.password else '' }}">
+            <div class="hint">Gmail and Microsoft 365 need an app password when 2-step verification is on.</div></div>
+          <div class="field"><label for="from_email">From address</label><input id="from_email" name="from_email" type="email" value="{{ cfg.from_email if cfg else '' }}" placeholder="no-reply@example.com"></div>
+          <div class="field"><label for="from_name">From name</label><input id="from_name" name="from_name" type="text" value="{{ cfg.from_name or '' if cfg else '' }}" placeholder="{{ org.name if org else 'CATICS-SIGN' }}"></div>
+          {% if not org %}<label class="check full"><input type="checkbox" name="enabled" {{ 'checked' if not cfg or cfg.enabled }}> Use this server (when off, the <code>SMTP_*</code> values of the <code>.env</code> file are used{{ ' – currently ' ~ env_host if env_host else '' }})</label>{% endif %}
+        </div>
+        {% if cfg and cfg.last_test_at %}<p class="small {{ 'good-text' if cfg.last_test_ok else 'bad-text' }}">Last test {{ cfg.last_test_at|dt }}: {{ 'OK' if cfg.last_test_ok else cfg.last_error }}</p>{% endif %}
+        <div class="inline-form">
+          <div class="field"><label for="test_to">Send a test to</label><input id="test_to" name="test_to" type="email" value="{{ current_user.email }}"></div>
+          <button class="btn" type="submit" name="action" value="test">{{ icon('send') }}Send test</button>
+        </div>
+      </div>
+      <div class="card-body"><button class="btn primary" type="submit" name="action" value="server">Save mail server</button></div>
+    </form>
+  </div>
+
+  <div class="grid">
+    {% if not org and retry %}
+    <form class="card" method="post" action="{{ url_for('web.email_settings') }}">{{ csrf() }}<input type="hidden" name="action" value="retries">
+      <div class="card-head"><div><h2>Delivery &amp; retries</h2><div class="sub">For e-mails and SMS that could not be sent at the first try</div></div></div>
+      <div class="card-body form-grid">
+        <div class="field"><label for="quick_retries">Immediate retries</label><input id="quick_retries" name="quick_retries" type="number" min="0" max="5" value="{{ retry.quick_retries }}"><div class="hint">0–5, within seconds of the failure</div></div>
+        <div class="field"><label for="quick_delay">First wait (seconds)</label><input id="quick_delay" name="quick_delay" type="number" min="1" max="60" value="{{ retry.quick_delay }}"><div class="hint">Doubles each time</div></div>
+        <div class="field"><label for="retry_every">Then retry every (minutes)</label><input id="retry_every" name="retry_every_minutes" type="number" min="1" max="1440" value="{{ (retry.retry_every / 60)|round(1)|replace('.0', '') }}"><div class="hint">By the background worker</div></div>
+        <div class="field"><label for="max_attempts">Attempts in total</label><input id="max_attempts" name="max_attempts" type="number" min="1" max="100" value="{{ retry.max_attempts }}"></div>
+        <div class="field"><label for="retry_minutes">Give up on e-mails after (minutes)</label><input id="retry_minutes" name="retry_minutes" type="number" min="5" max="10080" value="{{ retry.retry_minutes }}"></div>
+        <div class="field"><label for="sms_retry_minutes">Give up on SMS after (minutes)</label><input id="sms_retry_minutes" name="sms_retry_minutes" type="number" min="5" max="4320" value="{{ retry.sms_retry_minutes }}"></div>
+        <p class="full small muted"><span>{{ retry_text }}</span> <span>Addresses the mail server rejects for good are not retried; the sender is told instead.</span></p>
+        <div class="full"><button class="btn primary" type="submit">Save retries</button></div>
+      </div>
+    </form>
+    {% endif %}
+    <section class="card">
+      <div class="card-head"><h2>Recent e-mails</h2><a class="small" href="{{ url_for('web.outbox') }}">Outbox</a></div>
+      <ul class="list small">
+        {% for m in recent %}
+        <li><span>{{ m.subject }}<div class="muted">{{ m.to_email }} · {{ m.created_at|dt('%d %b, %H:%M') }}</div></span>
+          <span class="pill {{ 'good' if m.status == 'sent' else 'bad' if m.status == 'failed' else '' }}">{{ {'logged': 'not sent', 'queued': 'queued', 'sent': 'sent', 'failed': 'failed'}.get(m.status, m.status) }}</span></li>
+        {% else %}<li class="muted">No e-mails yet.</li>{% endfor %}
+      </ul>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Tips</h2></div>
+      <div class="card-body small muted stack">
+        <p>Use an address on a domain you own and add SPF and DKIM records for it, so messages don't land in spam.</p>
+        <p>Recipients see the sender name and reply to the reply-to address; the From address is the mailbox that sends.</p>
+        {% if org %}<p>Logo, colour and the look of e-mails are under <a href="{{ url_for('web.branding', **oq) }}">Branding &amp; signing</a>.</p>{% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

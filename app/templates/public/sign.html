@@ -1,0 +1,89 @@
+{% extends "public/base_public.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block wrap %}ceremony{% endblock %}
+{% block brand_sub %}Electronic signature{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-body ceremony-head">
+    <div>
+      <h1>{{ d.title }}</h1>
+      <p class="muted">{{ d.sender.name if d.sender else d.client.name }} asks you to <strong>{{ 'approve' if r.role == 'approver' else 'sign' }}</strong> this document{% if d.expires_at %} before {{ d.expires_at|dt('%d %b %Y') }}{% endif %}.</p>
+    </div>
+    <span class="pill info">{{ d.page_count }} page{{ 's' if d.page_count != 1 }}</span>
+  </div>
+  {% if d.message %}<div class="card-body message-box">“{{ d.message }}”</div>{% endif %}
+</section>
+
+<div class="ceremony-grid">
+  <div class="pages">
+    {% for n in pages %}<img class="page" src="{{ url_for('web.ceremony_page', token=r.token, n=n) }}" alt="Page {{ n }} of {{ pages|length }}" loading="lazy">{% endfor %}
+  </div>
+
+  <aside class="sign-panel">
+    <form class="card" method="post" action="{{ url_for('web.ceremony_sign', token=r.token) }}" enctype="multipart/form-data" id="signature-form">{{ csrf() }}
+      <div class="card-head"><h2>{{ 'Your approval' if r.role == 'approver' else 'Your signature' }}</h2></div>
+      <div class="card-body stack">
+        {% if r.role == 'signer' %}
+        {% set opts = d.client.signer_options %}
+        {% set labels = {'typed': 'Type', 'drawn': 'Draw', 'uploaded': 'Upload'} %}
+        <div class="segmented full-width{{ ' hidden' if opts.modes|length == 1 }}" role="radiogroup">
+          {% for m in opts.modes %}<label><input type="radio" name="kind" value="{{ m }}" {{ 'checked' if loop.first }}><span>{{ labels[m] }}</span></label>{% endfor %}
+        </div>
+        {% if 'typed' in opts.modes %}
+        <div data-kind="typed" class="field{{ ' hidden' if opts.modes[0] != 'typed' }}"><label for="typed_name">Full name</label>
+          <input id="typed_name" name="typed_name" type="text" value="{{ r.name }}" autocomplete="name" {{ 'readonly' if opts.lock_name }}>
+          <div class="typed-preview" id="typed-preview">{{ r.name }}</div></div>
+        {% endif %}
+        {% if 'drawn' in opts.modes %}
+        <div data-kind="drawn" class="hidden">
+          <canvas id="sig-canvas" class="sig-canvas" width="560" height="180" aria-label="Draw your signature"></canvas>
+          <input type="hidden" name="drawn" id="drawn">
+          <button class="btn sm ghost" type="button" id="sig-clear">Clear</button>
+        </div>
+        {% endif %}
+        {% if 'uploaded' in opts.modes %}
+        <div data-kind="uploaded" class="hidden field"><label for="upload">Image of your signature (PNG or JPEG)</label>
+          <input id="upload" name="upload" type="file" accept="image/png,image/jpeg"></div>
+        {% endif %}
+        {% else %}
+        <p class="muted">You are the approver. Approving records your agreement with the document; no signature image is needed.</p>
+        {% endif %}
+        <label class="check consent"><input type="checkbox" name="consent" required> I agree to use electronic records and signatures, and that my {{ 'approval' if r.role == 'approver' else 'electronic signature' }} is legally binding.</label>
+        <button class="btn primary block" type="submit">{{ icon('check') }}{{ 'Approve' if r.role == 'approver' else 'Sign document' }}</button>
+      </div>
+    </form>
+
+    {% if others %}
+    <section class="card">
+      <div class="card-head"><h2>Recipients</h2><span class="muted small">{{ d.routing }}</span></div>
+      <ul class="list small">
+        {% for x in d.recipients if x.role != 'cc' %}
+        <li><span>{{ x.order_index }}. {{ x.name }}{% if x.id == r.id %} <span class="tag">you</span>{% endif %}</span><span class="pill {{ 'good' if x.status in ('signed','approved') else 'info' if x.status in ('sent','viewed') else '' }}">{{ x.status }}</span></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    {% if d.client.signer_options.allow_decline %}
+    <details class="card more">
+      <summary class="card-body">Decline to {{ 'approve' if r.role == 'approver' else 'sign' }}</summary>
+      <form class="card-body stack" method="post" action="{{ url_for('web.ceremony_decline', token=r.token) }}" data-confirm="Decline this document? The sender will be notified.">{{ csrf() }}
+        <div class="field"><label for="reason">Reason</label><textarea id="reason" name="reason" required minlength="3"></textarea></div>
+        <button class="btn danger" type="submit">Decline</button>
+      </form>
+    </details>
+    {% endif %}
+    {% if d.client.signer_options.allow_delegate %}
+    <details class="card more">
+      <summary class="card-body">Ask someone else to {{ 'approve' if r.role == 'approver' else 'sign' }}</summary>
+      <form class="card-body stack" method="post" action="{{ url_for('web.ceremony_delegate', token=r.token) }}">{{ csrf() }}
+        <div class="field"><label for="dname">Name</label><input id="dname" name="name" type="text" required></div>
+        <div class="field"><label for="demail">E-mail</label><input id="demail" name="email" type="email" required></div>
+        <button class="btn" type="submit">Delegate</button>
+      </form>
+    </details>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

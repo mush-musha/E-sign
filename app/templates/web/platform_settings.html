@@ -1,0 +1,44 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Platform settings{% endblock %}
+{% block settings_content %}
+<form class="card" method="post">{{ csrf() }}
+  <div class="card-head"><div><h2>Organisation self-registration</h2><div class="sub">Public page: <a href="{{ url_for('web.register') }}" target="_blank" rel="noopener">{{ url_for('web.register', _external=True) }}</a></div></div></div>
+  <div class="card-body stack">
+    <label class="check"><input type="radio" name="registration_mode" value="approval" {{ 'checked' if mode == 'approval' }}> <span><strong>Approval required</strong> – anyone can register; the organisation stays pending until you approve it.</span></label>
+    <label class="check"><input type="radio" name="registration_mode" value="open" {{ 'checked' if mode == 'open' }}> <span><strong>Open</strong> – organisations are active as soon as they register.</span></label>
+    <label class="check"><input type="radio" name="registration_mode" value="closed" {{ 'checked' if mode == 'closed' }}> <span><strong>Closed</strong> – only you can register organisations.</span></label>
+    <div class="field"><label for="default_language">Default language</label><select id="default_language" name="default_language">{% for code, label in languages.items() %}<option value="{{ code }}" {{ 'selected' if default_language == code }}>{{ label }}</option>{% endfor %}</select>
+      <div class="hint">Used when a browser doesn't ask for English or French, and for organisations that haven't chosen one</div></div>
+    <label class="check"><input type="checkbox" name="registration_documents" {{ 'checked' if require_docs }}> <span><strong>Require verification documents</strong> – self-registering organisations must attach their business registration certificate.</span></label>
+    <div class="field"><label for="dq">Default signature quota for new organisations (blank = unlimited)</label><input id="dq" name="default_org_quota" type="number" min="0" value="{{ default_quota }}"></div>
+  </div>
+  <div class="card-head"><div><h2>Security</h2></div></div>
+  <div class="card-body stack">
+    <label class="check"><input type="checkbox" name="superadmin_2fa" {{ 'checked' if superadmin_2fa }}> <span><strong>Require two-step verification for super admins</strong> – recommended. Set it up first in <a href="{{ url_for('web.account') }}">My account</a>.</span></label>
+  </div>
+  <div class="card-body"><button class="btn primary" type="submit">Save settings</button></div>
+</form>
+{% if demo.documents or demo.users %}
+<form class="card" method="post" data-confirm="Remove all demo data? This cannot be undone.">{{ csrf() }}<input type="hidden" name="action" value="remove_demo">
+  <div class="card-head"><div><h2>Demo data</h2><div class="sub">Created by the demo setup (SEED_DEMO)</div></div></div>
+  <div class="card-body stack">
+    <p>{{ demo.documents }} demo document(s), {{ demo.users }} demo user(s){% if demo.organisations %} in {{ demo.organisations|join(', ') }}{% endif %}.</p>
+    {% if demo.keptDocuments %}<div class="callout small">{{ demo.keptDocuments }} document(s) you created in these organisations are kept, together with their organisation.</div>{% endif %}
+    <label class="check"><input type="checkbox" name="confirm"> Remove the demo organisations, users, documents and the demo template</label>
+    <div><button class="btn danger" type="submit">{{ icon('x') }}Remove demo data</button></div>
+  </div>
+</form>
+{% endif %}
+<form class="card" method="post" action="{{ url_for('web.platform_delete_documents') }}" data-confirm="Delete these documents for good? This cannot be undone.">{{ csrf() }}
+  <div class="card-head"><div><h2>Delete documents</h2><div class="sub">Permanently erases documents and their files. Each deletion is recorded in the audit log.</div></div></div>
+  <div class="card-body form-grid">
+    <div class="field"><label for="del-org">Organisation</label><select id="del-org" name="org"><option value="">All organisations</option>{% for o in all_orgs() %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="del-status">Which documents</label><select id="del-status" name="status"><option value="">All documents</option><option value="finished">Finished only (signed, declined, expired, recalled, failed)</option><option value="drafts">Drafts only</option></select></div>
+    <div class="field"><label for="del-confirm">Type DELETE to confirm</label><input id="del-confirm" name="confirm_text" type="text" autocomplete="off" required></div>
+    <div class="full callout warn small">Signed documents may be evidence your customers rely on. Download any you must keep before deleting.</div>
+    <div class="full"><button class="btn danger" type="submit">{{ icon('x') }}Delete documents</button></div>
+  </div>
+</form>
+<div class="callout small">E-mail delivery: {% if smtp %}SMTP is configured.{% else %}no SMTP server configured – messages are kept in the <a href="{{ url_for('web.outbox') }}">E-mail outbox</a>. Set <code>SMTP_HOST</code> in <code>.env</code> to deliver them.{% endif %}</div>
+{% endblock %}

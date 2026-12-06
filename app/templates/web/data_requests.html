@@ -1,0 +1,65 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Personal data{% endblock %}
+{% block subheading %}<div class="sub">Erasure requests, data exports and how long documents are kept</div>{% endblock %}
+{% block settings_content %}
+<div class="grid grid-main">
+  <section class="card">
+    <div class="card-head"><h2>Erasure requests</h2>
+      <nav class="chips" aria-label="Status">
+        {% for key, label in [('open', 'To do'), ('on_hold', 'On hold'), ('completed', 'Erased'), ('rejected', 'Declined')] %}
+        <a href="{{ url_for('web.data_requests', status=key) }}" class="{{ 'active' if status == key }}">{{ label }}{% if counts[key] %} <span class="count-soft">{{ counts[key] }}</span>{% endif %}</a>
+        {% endfor %}
+      </nav></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Person</th>{% if is_super %}<th>Organisation</th>{% endif %}<th>Received</th><th>{{ 'Erased automatically on' if status == 'open' else 'Status' }}</th></tr></thead>
+      <tbody>
+      {% for rq in rows %}
+        <tr class="clickable"><td><a href="{{ url_for('web.data_request_detail', pid=rq.public_id) }}">{{ rq.name or rq.email }}</a>{% if rq.subject_type == 'user' %} <span class="tag">account</span>{% endif %}{% if rq.name %}<div class="muted small">{{ rq.email }}</div>{% endif %}</td>
+          {% if is_super %}<td>{{ rq.client.name if rq.client else 'Platform' }}</td>{% endif %}
+          <td class="muted small nowrap">{{ rq.created_at|dt('%d %b %Y') }}</td>
+          <td>{% if rq.status == 'open' %}{{ rq.due_at|dt('%d %b %Y') }}{% else %}<span class="pill {{ {'on_hold': 'warn', 'completed': 'good', 'rejected': 'bad'}.get(rq.status, '') }}">{{ {'on_hold': 'On hold', 'completed': 'Erased', 'rejected': 'Declined', 'cancelled': 'Cancelled'}.get(rq.status, rq.status) }}</span>{% endif %}</td></tr>
+      {% else %}
+        <tr><td colspan="4" class="empty">{{ 'No requests waiting.' if status == 'open' else 'Nothing here.' }}</td></tr>
+      {% endfor %}
+      </tbody></table></div>
+    <div class="card-body muted small">People ask through the <a href="{{ url_for('web.privacy_portal') }}" target="_blank" rel="noopener">Your data</a> page (linked from every signing page). Open requests are carried out automatically after {{ grace }} days unless you put them on hold.</div>
+  </section>
+  <div class="grid">
+    <form class="card" method="post" action="{{ url_for('web.data_export_for') }}">{{ csrf() }}
+      <div class="card-head"><div><h2>Export a person's data</h2><div class="sub">For requests received by letter or phone</div></div></div>
+      <div class="card-body stack">
+        {% if is_super %}<div class="field"><label for="org-x">Organisation</label><select id="org-x" name="org"><option value="">All organisations</option>{% for o in all_orgs() %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
+        <div class="field"><label for="email-x">E-mail address</label><input id="email-x" name="email" type="email" required></div>
+        <button class="btn" type="submit">{{ icon('download') }}Download ZIP</button>
+      </div>
+    </form>
+    <form class="card" method="post" action="{{ url_for('web.data_request_new') }}">{{ csrf() }}
+      <div class="card-head"><div><h2>Record an erasure request</h2><div class="sub">Received outside the platform</div></div></div>
+      <div class="card-body stack">
+        {% if is_super %}<div class="field"><label for="org-n">Organisation</label><select id="org-n" name="org" required>{% for o in all_orgs() %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
+        <div class="field"><label for="name-n">Name</label><input id="name-n" name="name" type="text"></div>
+        <div class="field"><label for="email-n">E-mail address</label><input id="email-n" name="email" type="email" required></div>
+        <div class="field"><label for="reason-n">Notes</label><input id="reason-n" name="reason" type="text"></div>
+        <button class="btn" type="submit">{{ icon('plus') }}Record request</button>
+      </div>
+    </form>
+    {% if org %}
+    <form class="card" method="post">{{ csrf() }}
+      <div class="card-head"><div><h2>Keeping documents</h2><div class="sub">Applies to finished documents</div></div></div>
+      <div class="card-body stack">
+        {% set rd = org.retention_days %}
+        <div class="field"><label for="retention">Delete documents after</label><select id="retention" name="retention" data-toggle-custom>
+          <option value="" {{ 'selected' if not rd }}>Keep them</option>
+          {% for d, label in [(365, '1 year'), (730, '2 years'), (1825, '5 years'), (3650, '10 years')] %}<option value="{{ d }}" {{ 'selected' if rd == d }}>{{ label }}</option>{% endfor %}
+          <option value="custom" {{ 'selected' if rd and rd not in (365, 730, 1825, 3650) }}>Number of days…</option></select>
+          <div class="hint">Counted from completion. Files are deleted; a record that the document existed stays in the audit log. Check how long your sector must keep contracts.</div></div>
+        <div class="field" data-custom-days><label for="retention_custom">Days</label><input id="retention_custom" name="retention_custom" type="number" min="1" value="{{ rd or '' }}"></div>
+        <div class="field"><label for="privacy_contact">Privacy contact</label><input id="privacy_contact" name="privacy_contact" type="text" maxlength="255" value="{{ org.privacy_contact or '' }}" placeholder="dpo@example.tg"><div class="hint">Shown to people asking about their data</div></div>
+        <button class="btn primary" type="submit">Save</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

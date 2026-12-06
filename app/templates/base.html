@@ -1,0 +1,94 @@
+{% from "partials/_brand.html" import platform_brand, favicon, lang_switch with context %}
+{% from "partials/_ui.html" import icon, csrf with context %}<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · {{ platform.name }}</title>
+  {{ favicon() }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% if current_user.is_authenticated and current_user.client_id %}<link rel="stylesheet" href="{{ url_for('web.brand_css', cid=current_user.client_id) }}">{% endif %}
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body data-i18n='{{ js_i18n|tojson }}'>
+{% set ep = request.endpoint or '' %}
+<div class="shell">
+  <aside class="sidebar">
+    <div class="sb-top">
+      {{ platform_brand(link=url_for('web.home')) }}
+      {% if not is_super and current_user.client %}
+      <a class="sb-org {{ 'has-logo' if current_user.client.logo_key }}" href="{{ url_for('web.settings_home') }}" title="Organisation settings">
+        {% if current_user.client.logo_key %}<img class="sb-org-logo" src="{{ url_for('web.brand_logo', cid=current_user.client_id, v=current_user.client.logo_key[-12:]) }}" alt="{{ current_user.client.name }}">
+        {% else %}<span class="sb-org-mark brand-bg">{{ current_user.client.name[:1]|upper }}</span>{% endif %}
+        <span class="sb-org-text"><strong>{{ current_user.client.name }}</strong><small>Organisation</small></span>
+      </a>
+      {% elif is_super %}
+      <div class="sb-org"><span class="sb-org-mark">{{ icon('settings') }}</span><span class="sb-org-text"><strong>Platform administration</strong><small>All organisations</small></span></div>
+      {% endif %}
+    </div>
+    {% set settings_eps = ['web.org_settings', 'web.branding', 'web.email_settings', 'web.api_settings', 'web.integrations',
+                           'web.platform_settings', 'web.platform_branding', 'web.sms_settings', 'web.system_health', 'web.audit_log', 'web.alerts', 'web.certificate', 'web.account',
+                           'web.signature_settings', 'web.monitoring'] %}
+    {% set in_settings = ep in settings_eps or ep.startswith(('web.user', 'web.deposit', 'web.outbox', 'web.data_request')) %}
+    {% if current_user.can_send %}
+    <details class="new-menu">
+      <summary class="btn primary block">{{ icon('plus') }}New</summary>
+      <div class="new-pop">
+        <a href="{{ url_for('web.send') }}">{{ icon('send') }}<span><strong>Send for signatures</strong><small>Others sign, in order or all at once</small></span></a>
+        <a href="{{ url_for('web.sign_myself') }}">{{ icon('sign') }}<span><strong>Sign myself</strong><small>Only you sign</small></span></a>
+        <a href="{{ url_for('web.templates') }}">{{ icon('templates') }}<span><strong>From a template</strong><small>Reuse a document with roles</small></span></a>
+        <a href="{{ url_for('web.bulk_send') }}">{{ icon('bulk') }}<span><strong>Bulk send</strong><small>One document, many signers</small></span></a>
+        <a href="{{ url_for('web.links') }}">{{ icon('link') }}<span><strong>Sign link</strong><small>Public form with a QR code</small></span></a>
+      </div>
+    </details>
+    {% endif %}
+    <div class="sb-scroll">
+      <div class="nav-label">Workspace</div>
+      <nav class="nav" aria-label="Main">
+        <a href="{{ url_for('web.home') }}" class="{{ 'active' if ep == 'web.home' }}">{{ icon('home') }}<span>Home</span></a>
+        <a href="{{ url_for('web.documents') }}" class="{{ 'active' if ep.startswith('web.document') or ep in ('web.draft_step', 'web.send', 'web.send_quick', 'web.sign_myself', 'web.sign') }}">{{ icon('documents') }}<span>Documents</span></a>
+        <a href="{{ url_for('web.templates') }}" class="{{ 'active' if ep.startswith('web.template') }}">{{ icon('templates') }}<span>Templates</span></a>
+        {% if current_user.can_send %}
+        <a href="{{ url_for('web.bulk_send') }}" class="{{ 'active' if ep.startswith('web.bulk') }}">{{ icon('bulk') }}<span>Bulk send</span></a>
+        <a href="{{ url_for('web.links') }}" class="{{ 'active' if ep.startswith('web.link') }}">{{ icon('link') }}<span>Sign links</span></a>
+        <a href="{{ url_for('web.contacts') }}" class="{{ 'active' if ep.startswith('web.contact') }}">{{ icon('contacts') }}<span>Contacts</span></a>
+        {% endif %}
+      </nav>
+      <div class="nav-label">Insights</div>
+      <nav class="nav" aria-label="Insights">
+        <a href="{{ url_for('web.dashboard') }}" class="{{ 'active' if ep == 'web.dashboard' }}">{{ icon('dashboard') }}<span>Reports</span></a>
+        {% if is_super %}<a href="{{ url_for('web.organisations') }}" class="{{ 'active' if ep.startswith('web.organisation') }}">{{ icon('org') }}<span>Organisations</span></a>{% endif %}
+        <a href="{{ url_for('web.alerts') }}" class="{{ 'active' if ep == 'web.alerts' }}">{{ icon('alerts') }}<span>Alerts</span>{% if open_alerts %}<span class="count">{{ open_alerts }}</span>{% endif %}</a>
+      </nav>
+      <div class="nav-label">Administration</div>
+      <nav class="nav" aria-label="Settings">
+        <a href="{{ url_for('web.settings_home') }}" class="{{ 'active' if in_settings and ep != 'web.alerts' }}">{{ icon('settings') }}<span>Settings</span></a>
+      </nav>
+    </div>
+    <div class="sidebar-foot">
+      <a class="who-row" href="{{ url_for('web.account') }}" title="My account">
+        <span class="avatar">{{ current_user.name[:1]|upper }}</span>
+        <span class="who-text"><span class="who">{{ current_user.name }}</span><span class="muted small">{{ current_user.role_label }}{% if not current_user.totp_enabled %} · 2FA off{% endif %}</span></span>
+      </a>
+      <div class="foot-actions">{{ lang_switch() }}<form method="post" action="{{ url_for('web.logout') }}">{{ csrf() }}<button class="btn sm ghost signout" type="submit" title="Sign out">{{ icon('logout') }}<span>Sign out</span></button></form></div>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1>{% block heading %}{{ self.title() }}{% endblock %}</h1>
+        {% block subheading %}{% endblock %}
+      </div>
+      <div class="actions">{% block actions %}{% endblock %}</div>
+    </header>
+    <div class="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}<div class="flashes">{% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}</div>{% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+</div>
+</body>
+</html>

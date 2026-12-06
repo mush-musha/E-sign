@@ -1,0 +1,89 @@
+# CATICS-SIGN on Dokploy (Docker Compose service).
+#
+# Dokploy:  Create Service › Compose › Provider GitHub › this repository, branch main,
+#           Compose path: ./docker-compose.dokploy.yml
+#           Environment: paste .env.dokploy.example with your values (Dokploy writes it to .env)
+#           Domains: service "app", container port 8000, HTTPS on (Let's Encrypt)
+# HTTPS is handled by Dokploy's Traefik, so no port is published here. See DEPLOY-DOKPLOY.md.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-catics_sign}
+      POSTGRES_USER: ${POSTGRES_USER:-catics}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Environment tab}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-catics} -d ${POSTGRES_DB:-catics_sign}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build:
+      context: .
+    image: catics-sign:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-catics}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-catics_sign}
+      STORAGE_DIR: /data/documents
+      SIGNING_P12_PATH: /data/pki/signer.p12
+      TRUST_PROXY: "true"
+      BACKUP_DIR: /backups
+    expose:
+      - "8000"
+    volumes:
+      - appdata:/data
+      - backups:/backups:ro
+
+  worker:
+    image: catics-sign:latest
+    restart: unless-stopped
+    depends_on:
+      - app
+    env_file: .env
+    environment:
+      ROLE: worker
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-catics}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-catics_sign}
+      STORAGE_DIR: /data/documents
+      SIGNING_P12_PATH: /data/pki/signer.p12
+      BACKUP_DIR: /backups
+    command: ["flask", "scheduler"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,datetime as d,sqlalchemy as s;e=s.create_engine(os.environ['DATABASE_URL']);v=e.connect().execute(s.text(\"select value from settings where key='worker_heartbeat'\")).scalar();sys.exit(0 if v and (d.datetime.now(d.timezone.utc)-d.datetime.fromisoformat(v)).total_seconds()<600 else 1)"]
+      interval: 60s
+      timeout: 10s
+      start_period: 120s
+      retries: 3
+    volumes:
+      - appdata:/data
+      - backups:/backups:ro
+
+  # Nightly database + documents backup into the "backups" volume (kept BACKUP_KEEP_DAYS days).
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-catics_sign}
+      POSTGRES_USER: ${POSTGRES_USER:-catics}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-1}
+    entrypoint: ["/bin/sh", "/srv/backup.sh"]
+    volumes:
+      - ./docker/backup.sh:/srv/backup.sh:ro
+      - backups:/backups
+      - appdata:/data:ro
+
+volumes:
+  pgdata:
+  appdata:
+  backups:

@@ -1,0 +1,62 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Monitoring &amp; alerts{% endblock %}
+{% block subheading %}<div class="sub">Hear about problems before your customers do</div>{% endblock %}
+{% block settings_content %}
+<div class="grid grid-main">
+  <form class="card" method="post">{{ csrf() }}<input type="hidden" name="action" value="save">
+    <div class="card-head"><div><h2>Who is told</h2><div class="sub">Alerts are e-mailed straight away; critical ones can also go by SMS</div></div></div>
+    <div class="card-body stack">
+      <div class="field"><label for="emails">E-mail addresses</label><input id="emails" name="emails" type="text" value="{{ cfg.emails|join(', ') }}" placeholder="{{ default_emails|join(', ') }}"><div class="hint">Separate with commas. Empty: all super admins{% if default_emails %} ({{ default_emails|join(', ') }}){% endif %}.</div></div>
+      <div class="field"><label for="phones">Mobile numbers for SMS</label><input id="phones" name="phones" type="text" value="{{ cfg.phones|join(', ') }}" placeholder="+228 90 00 00 00"><div class="hint">{{ 'Uses the SMS provider from Settings › SMS & WhatsApp.' if sms_on else 'Set up SMS first under Settings › SMS & WhatsApp.' }}</div></div>
+      <div class="form-grid">
+        <div class="field"><label for="min_severity">E-mail from level</label><select id="min_severity" name="min_severity">{% for k, l in [('info', 'Info'), ('warning', 'Warning'), ('critical', 'Critical only')] %}<option value="{{ k }}" {{ 'selected' if cfg.min_severity == k }}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="sms_severity">SMS from level</label><select id="sms_severity" name="sms_severity">{% for k, l in [('warning', 'Warning'), ('critical', 'Critical only')] %}<option value="{{ k }}" {{ 'selected' if cfg.sms_severity == k }}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="max_per_hour">At most per hour</label><input id="max_per_hour" name="max_per_hour" type="number" min="1" max="500" value="{{ cfg.max_per_hour }}"><div class="hint">More are stored but not sent</div></div>
+      </div>
+      <label class="check"><input type="checkbox" name="org_admins" {{ 'checked' if cfg.org_admins }}> Also tell an organisation's admins about its own alerts (failed archive deposits, quota, webhooks, bounced e-mails)</label>
+      <label class="check"><input type="checkbox" name="errors" {{ 'checked' if cfg.errors }}> Alert on new application errors</label>
+      <div><button class="btn primary" type="submit">Save</button></div>
+    </div>
+  </form>
+  <div class="grid">
+    <section class="card"><div class="card-head"><h2>Test</h2></div>
+      <form class="card-body stack" method="post">{{ csrf() }}
+        <div class="inline-form"><div class="field"><label for="severity">Level</label><select id="severity" name="severity"><option value="warning">Warning (e-mail)</option><option value="critical">Critical (e-mail + SMS)</option></select></div>
+          <button class="btn" type="submit" name="action" value="test">{{ icon('bell') }}Send a test alert</button></div>
+        <button class="btn ghost" type="submit" name="action" value="run">{{ icon('refresh') }}Run all checks now</button>
+      </form></section>
+    <section class="card"><div class="card-head"><h2>What is watched</h2></div>
+      <div class="card-body small"><ul class="plain-list">
+        <li>{{ icon('check') }} Background worker stopped (checked by the web app)</li>
+        <li>{{ icon('check') }} E-mails or SMS failing; addresses that bounce (the sender is told)</li>
+        <li>{{ icon('check') }} Documents failing to sign; certificate volume and expiry</li>
+        <li>{{ icon('check') }} Disk below 10 % free; no backup for 30 hours</li>
+        <li>{{ icon('check') }} Webhooks failing; archive deposits failing</li>
+        <li>{{ icon('check') }} Unexpected application errors</li>
+      </ul>
+      <p class="muted">Outside monitoring: point an uptime service (e.g. UptimeRobot) at <code>{{ health_url }}</code> – it answers 503 when the database is down.{% if sentry %} Errors are also sent to Sentry.{% else %} Set SENTRY_DSN in .env to also send errors to Sentry.{% endif %}</p></div></section>
+  </div>
+</div>
+<section class="card">
+  <div class="card-head"><div><h2>Application errors</h2><div class="sub">Grouped by where they happen in the code</div></div></div>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Error</th><th>Where</th><th class="num">Times</th><th>Last seen</th><th></th></tr></thead>
+    <tbody>
+    {% for e in errors %}
+      <tr class="{{ 'muted' if e.resolved }}"><td><strong>{{ e.exc_type }}</strong><div class="small muted">{{ (e.message or '')[:160] }}</div>
+          <details><summary class="small">Details</summary><pre class="mono small pre-scroll">{{ e.traceback }}</pre></details></td>
+        <td class="small">{{ e.location }}{% if e.path %}<div class="muted">{{ e.path }}</div>{% endif %}</td>
+        <td class="num">{{ e.count }}</td><td class="small nowrap">{{ e.last_seen|dt }}</td>
+        <td class="right">{% if e.resolved %}<span class="muted small">Fixed</span>{% else %}<form method="post">{{ csrf() }}<input type="hidden" name="action" value="resolve"><input type="hidden" name="error_id" value="{{ e.id }}"><button class="btn sm" type="submit">Mark fixed</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="empty">No errors recorded.</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+<section class="card">
+  <div class="card-head"><h2>Latest alerts</h2><a class="btn sm ghost" href="{{ url_for('web.alerts') }}">All alerts</a></div>
+  <ul class="list small">{% for a in recent %}
+    <li><span>{{ a.message[:140] }}<div class="muted">{{ a.created_at|dt }} · {{ a.kind }}{% if a.notified_to %} · {{ 'not sent (hourly limit)' if a.notified_to == 'suppressed' else 'sent to ' ~ a.notified_to }}{% endif %}</div></span>
+      <span class="pill {{ 'bad' if a.severity == 'critical' else 'warn' if a.severity == 'warning' else 'info' }}">{{ a.severity }}</span></li>
+  {% else %}<li class="muted">No alerts yet.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

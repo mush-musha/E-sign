@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf, status with context %}
+{% block title %}{{ b.name }}{% endblock %}
+{% block subheading %}<div class="sub"><a href="{{ url_for('web.bulk_send') }}">Bulk send</a> › {{ b.file_name }} · {{ counts.total }} row(s){% if b.template %} · template {{ b.template.name }}{% endif %}</div>{% endblock %}
+{% block actions %}
+  {% if b.status != 'preview' %}<a class="btn" href="{{ url_for('web.bulk_results', pid=b.public_id) }}">{{ icon('download') }}Results (CSV)</a>
+  <a class="btn" href="{{ url_for('web.documents', bulk=b.public_id) }}">{{ icon('documents') }}Documents</a>{% endif %}
+{% endblock %}
+{% block content %}
+<ol class="bulk-steps"><li class="done"><span>{{ icon('check') }}</span>Document and list</li><li class="{{ 'active' if b.status == 'preview' else 'done' }}"><span>{% if b.status == 'preview' %}2{% else %}{{ icon('check') }}{% endif %}</span>Check the rows</li><li class="{{ 'active' if b.status != 'preview' }}"><span>3</span>Send and follow</li></ol>
+
+{% if b.status == 'preview' %}
+<form method="post" action="{{ url_for('web.bulk_action', pid=b.public_id, action='mapping') }}" class="grid grid-main">{{ csrf() }}
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><div><h2>Match the columns</h2><div class="sub">We guessed from the column names – check them</div></div></div>
+      <div class="card-body stack">
+        {% for r in roles %}
+          {% if roles|length > 1 %}<div class="role-head"><strong>{{ r.name }}</strong> <span class="muted small">{{ r.role }}</span>
+            <label class="check small"><input type="checkbox" name="fixed_{{ r.key }}" data-fixed-toggle="{{ r.key }}" {{ 'checked' if r.key in (b.fixed or {}) }}> Same person for every row</label></div>
+            <div class="form-grid" data-fixed-for="{{ r.key }}">
+              <div class="field"><label for="fx-{{ r.key }}-n">Name</label><input id="fx-{{ r.key }}-n" name="fixed_{{ r.key }}_name" type="text" value="{{ (b.fixed or {}).get(r.key, {}).get('name', '') }}"></div>
+              <div class="field"><label for="fx-{{ r.key }}-e">E-mail</label><input id="fx-{{ r.key }}-e" name="fixed_{{ r.key }}_email" type="email" value="{{ (b.fixed or {}).get(r.key, {}).get('email', '') }}"></div>
+            </div>{% endif %}
+          <div class="form-grid" data-mapped-for="{{ r.key }}">
+          {% for s in slots if s.role == r.key %}
+            <div class="field"><label for="map-{{ s.key }}">{{ s.label.split(' – ')[-1] }}{% if s.required %} *{% endif %}</label>
+              <select id="map-{{ s.key }}" name="map_{{ s.key }}" class="{{ 'missing' if s.required and not (b.mapping or {}).get(s.key) }}"><option value="">{{ '— choose —' if s.required else '— none —' }}</option>
+              {% for c in b.columns %}<option value="{{ c }}" {{ 'selected' if (b.mapping or {}).get(s.key) == c }}>{{ c }}</option>{% endfor %}</select></div>
+          {% endfor %}
+          </div>
+        {% endfor %}
+        {% for s in slots if s.role is none %}
+          <div class="field"><label for="map-{{ s.key }}">{{ s.label }}</label><select id="map-{{ s.key }}" name="map_{{ s.key }}"><option value="">— none —</option>
+            {% for c in b.columns %}<option value="{{ c }}" {{ 'selected' if (b.mapping or {}).get(s.key) == c }}>{{ c }}</option>{% endfor %}</select>
+            <div class="hint">Saved as each document's reference (shown in reports and the API)</div></div>
+        {% endfor %}
+        <div class="form-grid">
+          <div class="field"><label for="name">Name of this bulk send</label><input id="name" name="name" type="text" value="{{ b.name }}"></div>
+          <div class="field"><label for="title">Document name for each person</label><input id="title" name="title" type="text" value="{{ b.title_pattern }}"><div class="hint">Columns: {% for c in b.columns[:8] %}<code>{{ '{' ~ c ~ '}' }}</code> {% endfor %}</div></div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Rows</h2>
+        <nav class="chips" aria-label="Rows">
+          <a href="{{ url_for('web.bulk_detail', pid=b.public_id, show='invalid') }}" class="{{ 'active' if show == 'invalid' }}">To fix <span class="count-soft">{{ counts.invalid }}</span></a>
+          <a href="{{ url_for('web.bulk_detail', pid=b.public_id, show='pending') }}" class="{{ 'active' if show == 'pending' }}">Ready <span class="count-soft">{{ counts.pending }}</span></a>
+          <a href="{{ url_for('web.bulk_detail', pid=b.public_id, show='all') }}" class="{{ 'active' if show == 'all' }}">All</a>
+        </nav></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th class="num">Row</th><th>Name</th><th>E-mail</th><th>Check</th></tr></thead>
+        <tbody>{% for r in rows %}
+          <tr><td class="num muted">{{ r.row_number }}</td><td>{{ r.name or '—' }}</td><td>{{ r.email or '—' }}</td>
+            <td>{% if r.status == 'invalid' %}<span class="bad-text small">{{ r.error }}</span>{% else %}<span class="pill good">Ready</span>{% endif %}</td></tr>
+        {% else %}<tr><td colspan="4" class="empty">{{ 'Every row is ready.' if show == 'invalid' else 'No rows.' }}</td></tr>{% endfor %}
+        </tbody></table></div>
+      {% if counts.invalid %}<div class="card-body small muted">Rows to fix are skipped when you send. Correct them in your file and upload it again, or send the ready rows now.</div>{% endif %}
+    </section>
+  </div>
+  <div class="grid">
+    <section class="card status-card"><div class="card-body status-row">
+      <span class="status-dot {{ 'good' if counts.pending and not counts.invalid else 'warn' }}"></span>
+      <div><strong>{{ counts.pending }} ready to send</strong>{% if counts.invalid %}<div class="muted small">{{ counts.invalid }} row(s) to fix will be skipped</div>{% endif %}</div>
+    </div></section>
+    {% include "web/_bulk_options.html" %}
+    <div class="row-actions">
+      <button class="btn" type="submit" name="go" value="check">{{ icon('refresh') }}Check again</button>
+      <button class="btn primary grow" type="submit" name="go" value="send" {{ 'disabled' if not counts.pending }} data-confirm-click="Send {{ counts.pending }} document(s) now?">{{ icon('send') }}Send {{ counts.pending }} document(s)</button>
+    </div>
+    <button class="btn ghost danger" type="submit" formaction="{{ url_for('web.bulk_action', pid=b.public_id, action='discard') }}" formnovalidate>Discard</button>
+  </div>
+</form>
+
+{% else %}
+<div class="grid grid-main" {% if b.status == 'sending' %}data-bulk-poll="{{ url_for('web.bulk_status', pid=b.public_id) }}"{% endif %}>
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>{{ {'sending': 'Sending…', 'done': 'Sent', 'cancelled': 'Stopped'}[b.status] }}</h2>
+        <span class="muted small">{% if b.finished_at %}Finished {{ b.finished_at|dt }}{% elif b.started_at %}Started {{ b.started_at|dt }}{% endif %}</span></div>
+      <div class="card-body">
+        {% set done_n = counts.sent + counts.failed + counts.skipped %}
+        {% set to_send = done_n + counts.pending %}
+        {% set pct = (100 * (counts.sent + counts.failed) / to_send)|round|int if to_send else 100 %}
+        <svg class="meter big" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="{{ pct }}%"><rect class="track" x="0" y="0" width="100" height="8" rx="4"/><rect class="fill" x="0" y="0" width="{{ pct }}" height="8" rx="4" data-bulk-bar/></svg>
+        <div class="kpis compact">
+          <div class="kpi"><span class="value" data-bulk="sent">{{ counts.sent }}</span><span class="label">Sent</span></div>
+          <div class="kpi"><span class="value" data-bulk="pending">{{ counts.pending }}</span><span class="label">Waiting to send</span></div>
+          <div class="kpi"><span class="value {{ 'bad-text' if counts.failed }}" data-bulk="failed">{{ counts.failed }}</span><span class="label">Failed</span></div>
+          <div class="kpi"><span class="value" data-bulk="invalid">{{ counts.invalid + counts.skipped }}</span><span class="label">Skipped</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Signatures</h2></div>
+      <div class="card-body">
+        <div class="kpis compact">
+          <div class="kpi"><span class="value good-text" data-bulk="completed">{{ counts.completed }}</span><span class="label">Completed</span></div>
+          <div class="kpi"><span class="value" data-bulk="waiting">{{ counts.waiting }}</span><span class="label">Waiting to sign</span></div>
+          <div class="kpi"><span class="value" data-bulk="declined">{{ counts.declined }}</span><span class="label">Declined</span></div>
+          <div class="kpi"><span class="value" data-bulk="expired">{{ counts.expired }}</span><span class="label">Expired</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Rows</h2>
+        <nav class="chips" aria-label="Rows">
+          {% for key, label in [('all', 'All'), ('sent', 'Sent'), ('failed', 'Failed'), ('invalid', 'Not valid'), ('skipped', 'Skipped')] %}
+          <a href="{{ url_for('web.bulk_detail', pid=b.public_id, show=key) }}" class="{{ 'active' if show == key }}">{{ label }}</a>{% endfor %}
+        </nav></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th class="num">Row</th><th>Name</th><th>E-mail</th><th>Sent</th><th>Document</th></tr></thead>
+        <tbody>{% for r in rows %}
+          <tr><td class="num muted">{{ r.row_number }}</td><td>{{ r.name or '—' }}</td><td>{{ r.email or '—' }}</td>
+            <td>{% if r.status == 'sent' %}<span class="pill good">Sent</span>{% elif r.status == 'pending' %}<span class="pill">Waiting</span>{% elif r.status == 'failed' %}<span class="pill bad">Failed</span><div class="bad-text small">{{ r.error }}</div>{% else %}<span class="pill">{{ 'Not valid' if r.status == 'invalid' else 'Skipped' }}</span>{% if r.error %}<div class="muted small">{{ r.error }}</div>{% endif %}{% endif %}</td>
+            <td>{% if r.document %}<a href="{{ url_for('web.document_detail', public_id=r.document.public_id) }}">{{ r.document.title }}</a><div class="small">{{ status(r.document.status) }}</div>{% endif %}</td></tr>
+        {% else %}<tr><td colspan="5" class="empty">No rows.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </section>
+  </div>
+  <div class="grid">
+    {% if b.status == 'sending' %}
+    <form class="card" method="post" action="{{ url_for('web.bulk_action', pid=b.public_id, action='cancel') }}" data-confirm="Stop sending the remaining rows?">{{ csrf() }}
+      <div class="card-head"><h2>Stop</h2></div>
+      <div class="card-body stack"><label class="check"><input type="checkbox" name="recall"> Also recall the documents already sent</label>
+        <button class="btn danger" type="submit">{{ icon('x') }}Stop sending</button></div></form>
+    {% else %}
+    <section class="card"><div class="card-head"><h2>Follow up</h2></div>
+      <div class="card-body stack">
+        {% if counts.waiting %}<form method="post" action="{{ url_for('web.bulk_action', pid=b.public_id, action='remind') }}">{{ csrf() }}<button class="btn block" type="submit">{{ icon('bell') }}Remind the {{ counts.waiting }} who haven't signed</button></form>{% endif %}
+        {% if counts.failed %}<form method="post" action="{{ url_for('web.bulk_action', pid=b.public_id, action='retry') }}">{{ csrf() }}<button class="btn block" type="submit">{{ icon('refresh') }}Retry the {{ counts.failed }} failed row(s)</button></form>{% endif %}
+        {% if counts.waiting %}<form method="post" action="{{ url_for('web.bulk_action', pid=b.public_id, action='cancel') }}" data-confirm="Recall every document that is not signed yet?">{{ csrf() }}<input type="hidden" name="recall" value="on"><button class="btn ghost danger block" type="submit">Recall unsigned documents</button></form>{% endif %}
+        <a class="btn ghost block" href="{{ url_for('web.bulk_results', pid=b.public_id) }}">{{ icon('download') }}Download results</a>
+      </div></section>
+    {% endif %}
+    <section class="card"><div class="card-head"><h2>Details</h2></div>
+      <div class="card-body"><dl class="kv">
+        <dt>Sent by</dt><dd>{{ b.sender.name if b.sender else '—' }}</dd>
+        <dt>Document</dt><dd>{{ b.template.name if b.template else 'Uploaded PDF' }}</dd>
+        <dt>Document name</dt><dd>{{ b.title_pattern }}</dd>
+        <dt>Identity check</dt><dd>{{ {'none': 'None', 'email_otp': 'E-mail code', 'sms_otp': 'SMS code'}.get((b.options or {}).get('auth') or 'none') }}</dd>
+      </dl></div></section>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

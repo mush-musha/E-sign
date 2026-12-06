@@ -1,0 +1,61 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Timestamps &amp; long-term validity{% endblock %}
+{% block subheading %}<div class="sub">Keep signed documents verifiable for years, after the signing certificate has expired</div>{% endblock %}
+{% block settings_content %}
+{% set on = url and level == 'LTA' %}
+<section class="card status-card"><div class="card-body status-row">
+  {% if on %}<span class="status-dot good"></span><div><strong>Long-term validity is on (PAdES B-LTA)</strong><div class="muted small">Each signed PDF gets a trusted timestamp, the certificate and revocation data needed to check it, and an archive timestamp that is renewed automatically.</div></div>
+  {% elif url %}<span class="status-dot warn"></span><div><strong>Timestamps only ({{ 'PAdES B-T' if level == 'T' else 'PAdES B-B' }})</strong><div class="muted small">Signatures may show as "validity unknown" once the signing certificate expires.</div></div>
+  {% else %}<span class="status-dot warn"></span><div><strong>No timestamp authority</strong><div class="muted small">Signing time comes from the server clock, and signatures can't be checked once the certificate expires.</div></div>{% endif %}
+</div></section>
+<div class="grid grid-main">
+  <form class="card" method="post">{{ csrf() }}
+    <div class="card-head"><div><h2>Timestamp authority</h2><div class="sub">An RFC 3161 service that certifies when each document was signed</div></div></div>
+    <div class="card-body stack">
+      <div class="field"><label for="preset">Service</label><select id="preset" name="preset" data-provider>
+        <option value="none" {{ 'selected' if preset == 'none' }}>None</option>
+        {% for key, (label, u) in presets.items() %}<option value="{{ key }}" {{ 'selected' if preset == key }}>{{ label }} – {{ u }}</option>{% endfor %}
+        <option value="custom" {{ 'selected' if preset == 'custom' }}>Other (your certificate provider's service)</option></select>
+        <div class="hint">Free services are fine to start. For contracts that may go to court, use the timestamp service of the trust provider that issued your signing certificate.</div></div>
+      <div class="stack" data-for="custom">
+        <div class="field"><label for="tsa_url">Service address</label><input id="tsa_url" name="tsa_url" type="url" value="{{ url if preset == 'custom' else '' }}" placeholder="https://tsa.provider.tg/tsr"></div>
+        <div class="form-grid">
+          <div class="field"><label for="tsa_username">User name (if required)</label><input id="tsa_username" name="tsa_username" type="text" value="{{ username }}" autocomplete="off"></div>
+          <div class="field"><label for="tsa_password">Password</label><input id="tsa_password" name="tsa_password" type="password" autocomplete="new-password" placeholder="{{ '•••••••• (saved – leave empty to keep)' if has_password else '' }}"></div>
+        </div>
+      </div>
+      <div class="field"><label for="level">Signature level</label><select id="level" name="level">
+        {% for key, label in levels.items() %}<option value="{{ key }}" {{ 'selected' if level == key }}>{{ label }}</option>{% endfor %}</select></div>
+      {% if last_test %}<p class="small {{ 'good-text' if last_test.ok else 'bad-text' }}">Last test {{ last_test.at[:16]|replace('T', ' ') }}: {{ 'answered ' ~ last_test.info if last_test.ok else last_test.info }}</p>{% endif %}
+      <div class="row-actions"><button class="btn primary" type="submit" name="action" value="save">Save</button>
+        <button class="btn" type="submit" name="action" value="test">{{ icon('refresh') }}Save and test</button></div>
+      {% if env_url and env_url != url %}<p class="muted small">TSA_URL in .env ({{ env_url }}) is used when no service is chosen here.</p>{% endif %}
+    </div>
+  </form>
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>Signed documents</h2></div>
+      <div class="card-body"><dl class="kv">
+        <dt>Long-term (B-LTA)</dt><dd>{{ stats.get('PAdES-B-LTA', 0)|num }}</dd>
+        <dt>Timestamp only (B-T)</dt><dd>{{ stats.get('PAdES-B-T', 0)|num }}</dd>
+        <dt>Basic (B-B)</dt><dd>{{ stats.get('PAdES-B-B', 0)|num }}</dd>
+        {% if stats.get('unknown') %}<dt>Not checked yet</dt><dd>{{ stats.unknown|num }}</dd>{% endif %}
+        <dt>Archive timestamp due</dt><dd>{{ stats.renewSoon|num }} within {{ renew_days }} days</dd>
+      </dl></div>
+      {% if url %}
+      <form class="card-body stack" method="post">{{ csrf() }}
+        <p class="small muted">Bring documents signed before long-term validity was on up to B-LTA. They get a new version with the validation data added; the old version still verifies.</p>
+        <button class="btn" type="submit" name="action" value="upgrade" {{ 'disabled' if level != 'LTA' }}>{{ icon('refresh') }}Upgrade older documents</button>
+      </form>
+      {% endif %}
+    </section>
+    <section class="card"><div class="card-head"><h2>How it works</h2></div>
+      <div class="card-body small muted stack">
+        <p><strong>Timestamp:</strong> the service signs the time of signing, so nobody can claim it was signed at another time.</p>
+        <p><strong>Validation data:</strong> the certificate chain and the "not revoked" answers (OCSP / CRL) at signing time are stored in the PDF. Adobe Reader can then show the signature as valid years later.</p>
+        <p><strong>Archive timestamp:</strong> covers the whole file. The worker renews it {{ renew_days }} days before the timestamp service's certificate expires.</p>
+      </div></section>
+  </div>
+</div>
+{% endblock %}

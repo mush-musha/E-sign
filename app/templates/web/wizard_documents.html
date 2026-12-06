@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf, stepper with context %}
+{% block title %}{{ 'Sign myself' if self_sign else 'Send for signatures' }}{% endblock %}
+{% block subheading %}<div class="sub">{{ 'Sign a document yourself: add it, place your fields, sign.' if self_sign else 'Add the documents, choose recipients, place fields on the pages, then send.' }}</div>{% endblock %}
+{% block content %}
+{{ stepper(steps, step) }}
+<form method="post" enctype="multipart/form-data" id="sign-form" class="wizard-card card">{{ csrf() }}
+  <div class="card-head"><h2>{{ 'Add the document to sign' if self_sign else 'Add documents' }}</h2>
+    <div class="segmented" role="radiogroup">
+      <label><input type="radio" name="source" value="upload" {{ 'checked' if form.get('source', 'template' if use_template else 'upload') == 'upload' }}><span>{{ icon('download') }} From computer</span></label>
+      {% if drive %}<label><input type="radio" name="source" value="drive" {{ 'checked' if form.get('source') == 'drive' }}><span>Google Drive</span></label>{% endif %}
+      {% if not self_sign %}<label><input type="radio" name="source" value="template" {{ 'checked' if form.get('source') == 'template' or (use_template and not form) }}><span>{{ icon('templates') }} Template</span></label>{% endif %}
+    </div>
+  </div>
+  <div class="card-body stack">
+    {% if is_super %}<div class="field"><label for="org">Organisation</label><select id="org" name="org" required>{% for o in orgs %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
+
+    <div data-source="upload">
+      <label class="dropzone" for="pdf">
+        <span class="dz-icon">{{ icon('documents') }}</span>
+        <strong>Drop PDF files here or click to browse</strong>
+        <span class="muted small">Several files are combined into one document, in the order you choose them. PDF, up to {{ config.MAX_UPLOAD_MB }} MB.</span>
+        <input id="pdf" name="pdf" type="file" accept="application/pdf" multiple>
+        <span class="dz-files" id="dz-files"></span>
+      </label>
+    </div>
+
+    {% if drive %}
+    <div data-source="drive" class="hidden stack" id="drive-picker" data-url="{{ url_for('web.drive_files') }}">
+      <div class="inline-form"><div class="field grow"><label for="drive-q">Search your Drive ({{ drive.account_email or 'connected' }})</label><input id="drive-q" type="search" placeholder="Contract, NDA…"></div>
+        <button class="btn" type="button" id="drive-search">Search</button></div>
+      <input type="hidden" name="drive_file_id" id="drive_file_id" value="">
+      <div class="drive-list" id="drive-list"><p class="muted small">Press Search to list your recent PDFs.</p></div>
+    </div>
+    {% endif %}
+
+    {% if not self_sign %}
+    <div data-source="template" class="hidden">
+      {% if templates %}
+      <div class="template-pick">
+        {% for t in templates %}
+        <label class="tpl-option"><input type="radio" name="template" value="{{ t.id }}" {{ 'checked' if use_template == t.id|string }}>
+          <span class="tpl-thumb">{{ icon('documents') }}</span>
+          <span><strong>{{ t.name }}</strong><span class="muted small">{{ t.page_count }} page{{ 's' if t.page_count != 1 }}{% if t.roles %} · {{ t.roles|map(attribute='name')|join(', ') }}{% else %} · no roles yet{% endif %}</span></span></label>
+        {% endfor %}
+      </div>
+      {% else %}<p class="muted">No templates yet. <a href="{{ url_for('web.templates') }}">Create one</a> from a PDF, then add roles and fields.</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="form-grid">
+      <div class="field"><label for="title">Document name</label><input id="title" name="title" type="text" value="{{ form.get('title', '') }}" placeholder="Taken from the file name if empty"></div>
+      {% if folders %}<div class="field"><label for="folder">Folder</label><select id="folder" name="folder"><option value="">No folder</option>{% for f in folders %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></div>{% endif %}
+    </div>
+  </div>
+  <div class="wizard-foot">
+    <a class="btn ghost" href="{{ url_for('web.home') }}">Cancel</a>
+    <span class="muted small">{{ 'Next: place your signature' if self_sign else 'Next: add recipients' }}</span>
+    <button class="btn primary" type="submit">Continue {{ icon('send') }}</button>
+  </div>
+</form>
+{% if not self_sign %}<p class="muted small center">Prefer one page without placing fields? <a href="{{ url_for('web.send_quick') }}">Quick send</a> adds a signature page instead.</p>{% endif %}
+{% endblock %}

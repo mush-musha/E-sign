@@ -1,0 +1,8 @@
+Hello {{ to_name }},
+
+{{ sender_name }} from {{ org_name }} has sent you "{{ title }}" to {{ 'approve' if role == 'approver' else 'sign' }}{% if expires_at %} before {{ expires_at.strftime('%d %b %Y') }}{% endif %}.
+{% if reminder %}Reminder: this document is still waiting for you.
+{% endif %}{% if message %}
+Message: {{ message }}
+{% endif %}
+Open: {{ url }}

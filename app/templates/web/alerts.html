@@ -1,0 +1,20 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Alerts{% endblock %}
+{% block subheading %}<div class="sub">Problems that need attention: certificate, deposits, e-mail and SMS delivery, worker, disk, backups, errors</div>{% endblock %}
+{% block actions %}{% if is_super %}<a class="btn" href="{{ url_for('web.monitoring') }}">{{ icon('bell') }}Who is told</a>{% endif %}{% endblock %}
+{% block settings_content %}
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Raised</th><th>Type</th><th>Message</th><th>Severity</th><th></th></tr></thead>
+    <tbody>
+    {% for a in rows %}
+      <tr class="{{ 'muted' if a.acknowledged }}"><td class="nowrap">{{ a.created_at|dt }}</td><td><span class="tag">{{ a.kind }}</span></td><td>{{ a.message }}{% if a.kind in ('account_deletion', 'erasure_request') and a.dedupe_key %} <a href="{{ url_for('web.data_request_detail', pid=a.dedupe_key.split(':', 1)[1]) }}">Review the request</a>{% endif %}</td>
+          <td><span class="pill {{ 'bad' if a.severity == 'critical' else 'warn' if a.severity == 'warning' else 'info' }}">{{ a.severity }}</span></td>
+          <td class="right">{% if a.acknowledged %}<span class="muted small">Acknowledged</span>{% elif current_user.is_admin %}
+            <form class="inline" method="post" action="{{ url_for('web.alert_ack', aid=a.id) }}">{{ csrf() }}<button class="btn sm" type="submit">Acknowledge</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="table-empty">No alerts.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

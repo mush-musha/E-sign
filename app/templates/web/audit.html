@@ -1,0 +1,35 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import pagination, icon with context %}
+{% block title %}Audit log{% endblock %}
+{% block subheading %}<div class="sub">Every action, hash-chained so any edit or deletion is detectable</div>{% endblock %}
+{% block actions %}<a class="btn" href="{{ url_for('web.audit_log', verify=1) }}">{{ icon('audit') }}Verify chain</a>{% endblock %}
+{% block settings_content %}
+{% if chain %}
+  {% if chain[0] %}<div class="flash success">Chain intact – {{ chain[2]|num }} entries checked.</div>
+  {% else %}<div class="flash error">Chain broken at entry #{{ chain[1] }} ({{ chain[2]|num }} entries checked). Investigate immediately.</div>{% endif %}
+{% endif %}
+<form class="card card-body filters" method="get" data-autosubmit>
+  <div class="field grow"><label for="action">Action</label><input id="action" name="action" type="text" value="{{ request.args.get('action', '') }}" placeholder="document.signed, user.login…"></div>
+  <div class="field"><label for="object">Object ID</label><input id="object" name="object" type="text" value="{{ request.args.get('object', '') }}"></div>
+  <div class="field"><label for="result">Result</label><select id="result" name="result"><option value="">Any</option>
+    <option value="success" {{ 'selected' if request.args.get('result') == 'success' }}>Success</option>
+    <option value="failure" {{ 'selected' if request.args.get('result') == 'failure' }}>Failure</option></select></div>
+  <button class="btn" type="submit">Filter</button>
+</form>
+<section class="card">
+  <div class="table-wrap"><table class="small">
+    <thead><tr><th>#</th><th>Time</th><th>Actor</th><th>Action</th><th>Object</th><th>Result</th><th>IP</th><th>Hash</th></tr></thead>
+    <tbody>
+    {% for a in p.items %}
+      <tr><td class="muted">{{ a.id }}</td><td class="nowrap">{{ a.created_at|dt('%d %b %Y %H:%M:%S') }}</td>
+          <td>{{ a.actor_label or '—' }} <span class="muted">{{ a.actor_type }}</span></td>
+          <td><code>{{ a.action }}</code></td>
+          <td>{% if a.object_type == 'document' and a.object_id %}<a href="{{ url_for('web.document_detail', public_id=a.object_id) }}" class="mono">{{ a.object_id|short }}</a>{% else %}{{ a.object_type or '' }} {{ a.object_id or '' }}{% endif %}</td>
+          <td><span class="pill {{ 'good' if a.result == 'success' else 'bad' }}">{{ a.result }}</span></td>
+          <td class="mono">{{ a.ip or '' }}</td><td class="mono muted">{{ a.hash|short(10) }}</td></tr>
+    {% else %}<tr><td colspan="8" class="table-empty">No entries.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {{ pagination(p, 'web.audit_log') }}
+</section>
+{% endblock %}

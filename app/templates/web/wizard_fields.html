@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf, stepper with context %}
+{% block title %}{{ (d.title if d else t.name) }} – place fields{% endblock %}
+{% block subheading %}<div class="sub">{% if d %}Drag fields onto the pages for each recipient{% else %}Template · drag fields onto the pages for each role{% endif %}</div>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/editor.js') }}" defer></script>{% endblock %}
+{% block content %}
+{% if steps %}{{ stepper(steps, step) }}{% endif %}
+<div class="fe" id="field-editor" data-config='{{ cfg|tojson }}' data-csrf="{{ csrf_token() }}" data-next="{{ next_url }}">
+  <aside class="fe-side">
+    <div class="fe-block">
+      <div class="fe-title">{{ 'Role' if not d else ('Signer' if self_sign else 'Recipient') }}</div>
+      <div class="fe-owners" id="fe-owners"></div>
+      {% if not cfg.owners %}<p class="muted small">Add a signer or approver first.</p>{% endif %}
+    </div>
+    <div class="fe-block">
+      <div class="fe-title">Fields</div>
+      <p class="muted small">Drag onto the page, or click to add.</p>
+      <div class="fe-palette" id="fe-palette">
+        {% for key, label in cfg.types.items() %}
+        <button type="button" class="fe-tool" draggable="true" data-type="{{ key }}"><span class="fe-ico t-{{ key }}"></span>{{ label }}</button>
+        {% endfor %}
+      </div>
+    </div>
+  </aside>
+
+  <div class="fe-main">
+    <div class="fe-toolbar">
+      <span class="muted small" id="fe-count"></span>
+      <span class="fe-status" id="fe-status" aria-live="polite">All changes saved</span>
+    </div>
+    <div class="fe-pages" id="fe-pages"></div>
+  </div>
+
+  <aside class="fe-side fe-props" id="fe-props">
+    <div class="fe-title">Field properties</div>
+    <p class="muted small" id="fe-empty">Select a field on the page to change who fills it, whether it is required, or to delete it.</p>
+    <div class="stack hidden" id="fe-form">
+      <div class="field"><label for="fe-owner">Assigned to</label><select id="fe-owner"></select></div>
+      <div class="field"><label for="fe-label">Label / hint</label><input id="fe-label" type="text" maxlength="120" placeholder="Shown to the signer"></div>
+      <label class="check"><input type="checkbox" id="fe-required"> Required</label>
+      <p class="muted small" id="fe-auto">Filled automatically when they sign.</p>
+      <div class="row-actions"><button class="btn sm" type="button" id="fe-dup">Duplicate</button><button class="btn sm danger" type="button" id="fe-del">{{ icon('x') }}Delete</button></div>
+    </div>
+  </aside>
+</div>
+<div class="wizard-foot sticky">
+  <a class="btn ghost" href="{{ back_url }}">Back</a>
+  <span class="muted small" id="fe-warn"></span>
+  <button class="btn primary" type="button" id="fe-next">{{ 'Done' if not d else ('Continue to sign' if self_sign else 'Continue to review') }} {{ icon('send') }}</button>
+</div>
+{% endblock %}

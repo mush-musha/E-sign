@@ -1,0 +1,28 @@
+{% extends "public/base_public.html" %}
+{% from "partials/_ui.html" import icon with context %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block brand_sub %}Electronic signature{% endblock %}
+{% block content %}
+<section class="card"><div class="card-body">
+{% if completed %}
+  <div class="verdict good"><div class="icon">{{ icon('check') }}</div><div><h1>The document is complete</h1>
+    <p class="muted">Everyone has signed “{{ d.title }}”. It is sealed by {{ d.client.name }}.</p></div></div>
+  <hr><a class="btn primary" href="{{ url_for('web.ceremony_download', token=r.token) }}">{{ icon('download') }}Download the signed document</a>
+{% elif r.status in ('signed', 'approved') %}
+  <div class="verdict good"><div class="icon">{{ icon('check') }}</div><div><h1>Thank you, {{ r.name.split()[0] }}</h1>
+    <p class="muted">Your {{ 'approval' if r.status == 'approved' else 'signature' }} is recorded. We'll e-mail you the final document when everyone has signed.</p></div></div>
+{% elif r.status == 'delegated' %}
+  <div class="verdict good"><div class="icon">{{ icon('check') }}</div><div><h1>Delegated</h1><p class="muted">You asked someone else to act on this document.</p></div></div>
+{% elif d.status == 'declined' %}
+  <div class="verdict bad"><div class="icon">{{ icon('x') }}</div><div><h1>Declined</h1><p class="muted">This document was declined{% if r.status == 'declined' %} by you{% endif %}. The sender has been notified.</p></div></div>
+{% elif d.status == 'cancelled' %}
+  <div class="verdict bad"><div class="icon">{{ icon('x') }}</div><div><h1>Cancelled</h1><p class="muted">The sender cancelled this request. You don't need to do anything.</p></div></div>
+{% elif d.status == 'expired' %}
+  <div class="verdict bad"><div class="icon">{{ icon('x') }}</div><div><h1>Expired</h1><p class="muted">This request expired. Contact {{ d.client.name }} if you still need to sign.</p></div></div>
+{% elif r.status == 'waiting' %}
+  <div class="verdict good"><div class="icon">{{ icon('check') }}</div><div><h1>Not your turn yet</h1><p class="muted">Someone before you still has to sign. We'll e-mail you when it's your turn.</p></div></div>
+{% else %}
+  <div class="verdict bad"><div class="icon">{{ icon('x') }}</div><div><h1>Not available</h1><p class="muted">This document can't be opened right now (status: {{ d.status|status_label }}).</p></div></div>
+{% endif %}
+</div></section>
+{% endblock %}

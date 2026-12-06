@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import status, icon, csrf with context %}
+{% block title %}{{ d.title if d.workflow == 'agreement' else d.external_reference }}{% endblock %}
+{% block subheading %}<div class="sub">{{ status(d.status) }} <span class="mono muted">{{ d.public_id }}</span></div>{% endblock %}
+{% block actions %}
+  {% if d.status == 'scheduled' and current_user.can_send %}
+    <form class="inline" method="post" action="{{ url_for('web.document_send_now', public_id=d.public_id) }}">{{ csrf() }}<button class="btn primary" type="submit">{{ icon('send') }}Send now</button></form>
+  {% endif %}
+  {% if d.signed_key and drive_connected and not d.drive_file_id and current_user.can_send %}
+    <form class="inline" method="post" action="{{ url_for('web.document_save_drive', public_id=d.public_id) }}">{{ csrf() }}<button class="btn" type="submit">Save to Google Drive</button></form>
+  {% endif %}
+  {% if d.status == 'out_for_signature' and current_user.can_send %}
+    <form class="inline" method="post" action="{{ url_for('web.document_remind', public_id=d.public_id) }}">{{ csrf() }}<button class="btn" type="submit">{{ icon('bell') }}Send reminder</button></form>
+  {% endif %}
+  <a class="btn" href="{{ url_for('web.document_file', public_id=d.public_id, kind='audit-report') }}">{{ icon('audit') }}Audit report</a>
+  <a class="btn" href="{{ url_for('web.document_file', public_id=d.public_id, kind='original') }}">{{ icon('download') }}Original</a>
+  {% if d.signed_key %}<a class="btn primary" href="{{ url_for('web.document_file', public_id=d.public_id, kind='signed') }}">{{ icon('download') }}Signed PDF</a>{% endif %}
+  {% if is_super %}<form class="inline" method="post" action="{{ url_for('web.document_delete', public_id=d.public_id) }}" data-confirm="Delete this document for good? Its files and history are erased and this cannot be undone.">{{ csrf() }}<button class="btn ghost danger" type="submit" title="Delete document">{{ icon('x') }}Delete</button></form>{% endif %}
+  <a class="btn ghost" href="{{ verify_url }}" target="_blank" rel="noopener">{{ icon('external') }}Verification page</a>
+{% endblock %}
+{% block content %}
+{% if d.error_code %}<div class="flash error"><strong>{{ d.error_code }}</strong> – {{ d.error_message }}
+  {% if d.workflow == 'agreement' and d.status == 'failed' and current_user.can_send %}
+  <form class="inline" method="post" action="{{ url_for('web.document_retry_seal', public_id=d.public_id) }}">{{ csrf() }}<button class="btn sm" type="submit">{{ icon('refresh') }}Try sealing again</button></form>{% endif %}</div>{% endif %}
+{% if d.status == 'scheduled' %}<div class="callout">{{ icon('bell') }} <strong>Scheduled</strong> – recipients receive this document on {{ d.scheduled_at|dt }}. You can send it now or cancel it.</div>{% endif %}
+{% if d.drive_file_id %}<div class="callout good small">Saved to Google Drive · <a href="https://drive.google.com/file/d/{{ d.drive_file_id }}/view" target="_blank" rel="noopener">Open in Drive</a></div>{% endif %}
+{% if d.sign_link %}<div class="callout small">Received through the sign link <a href="{{ url_for('web.link_detail', lid=d.sign_link_id) }}">{{ d.sign_link.name }}</a>.</div>{% endif %}
+<div class="grid grid-main">
+  <div class="grid">
+    {% if d.workflow == 'agreement' %}
+    <section class="card">
+      <div class="card-head"><div><h2>Recipients</h2><div class="sub">{{ 'In order' if d.routing == 'sequential' else 'All at once' }} · sent by {{ d.sender.name if d.sender else d.client.name }}{% if d.expires_at %} · expires {{ d.expires_at|dt('%d %b %Y') }}{% endif %}{% if d.reminder_days %} · reminder every {{ d.reminder_days }} d{% endif %}</div></div></div>
+      <div class="table-wrap"><table class="small">
+        <thead><tr><th>#</th><th>Recipient</th><th>Role</th><th>Status</th><th>Check</th><th>Viewed</th><th>Acted</th><th>Reminders</th></tr></thead>
+        <tbody>{% for r in d.recipients %}
+          <tr><td>{{ r.order_index }}</td><td>{{ r.name }}<div class="muted">{{ r.email }}</div></td><td>{{ {'signer': 'Signer', 'approver': 'Approver', 'cc': 'Copy'}[r.role] }}</td>
+            <td><span class="pill {{ 'good' if r.status in ('signed', 'approved', 'copied') else 'info' if r.status in ('sent', 'viewed') else 'bad' if r.status == 'declined' else '' }}">{{ r.status }}</span>{% if r in active %} <span class="tag">waiting</span>{% endif %}
+              {% if r.decline_reason %}<div class="muted">“{{ r.decline_reason }}”</div>{% endif %}</td>
+            <td>{{ {'none': 'Link', 'email_otp': 'E-mail code', 'access_code': 'Access code'}[r.auth_method] }}</td>
+            <td class="nowrap">{{ r.viewed_at|dt if r.viewed_at else '—' }}</td><td class="nowrap">{{ r.acted_at|dt if r.acted_at else '—' }}{% if r.ip %}<div class="muted">IP {{ r.ip }}</div>{% endif %}</td>
+            <td class="num">{{ r.reminders_sent or 0 }}</td></tr>
+        {% endfor %}</tbody></table></div>
+      {% if d.message %}<div class="card-body message-box">“{{ d.message }}”</div>{% endif %}
+      {% if d.status in ('out_for_signature', 'scheduled') and current_user.can_send %}
+      <details class="more"><summary class="card-body">Recall this document</summary>
+        <form class="card-body filters" method="post" action="{{ url_for('web.document_cancel', public_id=d.public_id) }}" data-confirm="Recall this document? Recipients will be told and can no longer sign.">{{ csrf() }}
+          <div class="field grow"><label for="reason">Reason (sent to recipients)</label><input id="reason" name="reason" type="text"></div>
+          <button class="btn danger" type="submit">Recall</button></form></details>
+      {% endif %}
+    </section>
+    {% endif %}
+    <section class="card">
+      <div class="card-head"><h2>Document</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>External reference</dt><dd>{{ d.external_reference }}</dd>
+          <dt>Title</dt><dd>{{ d.title or '—' }}</dd>
+          <dt>Organisation</dt><dd>{{ d.client.name }} <span class="tag">{{ d.client.code }}</span></dd>
+          <dt>Type</dt><dd>{{ 'Agreement (e-mail signing)' if d.workflow == 'agreement' else 'API / instant seal' }}</dd>
+          <dt>Channel</dt><dd>{{ d.channel|capitalize }}</dd>
+          <dt>Template</dt><dd>{{ (d.template.name ~ ' v' ~ d.template.version) if d.template else 'Uploaded PDF' }}</dd>
+          <dt>Pages / size</dt><dd>{{ d.page_count }} pages · {{ d.size_bytes|filesize }}</dd>
+          <dt>Original SHA-256</dt><dd class="mono">{{ d.original_sha256 }}</dd>
+          <dt>Signed SHA-256</dt><dd class="mono">{{ d.signed_sha256 or '—' }}</dd>
+          <dt>Certificate</dt><dd class="mono">{{ d.certificate.serial_number if d.certificate else '—' }}</dd>
+          <dt>Timestamp</dt><dd>{{ 'Yes (RFC 3161)' if d.timestamped else 'No' }}</dd>
+        </dl>
+      </div>
+    </section>
+
+    {% if d.workflow != 'agreement' %}<section class="card">
+      <div class="card-head"><h2>Signatory</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Name</dt><dd>{{ d.signatory.full_name }}</dd>
+          <dt>Signatory ID</dt><dd>{{ d.signatory.external_id }}</dd>
+          <dt>Segment</dt><dd>{{ d.signatory.segment or '—' }}</dd>
+          <dt>Phone</dt><dd>{{ d.signatory.phone or '—' }}</dd>
+          <dt>E-mail</dt><dd>{{ d.signatory.email or '—' }}</dd>
+          <dt>ID number</dt><dd>{{ d.signatory.id_number or '—' }}</dd>
+        </dl>
+      </div>
+    </section>{% endif %}
+
+    {% for e in d.events[:1] if d.workflow != 'agreement' %}
+    <section class="card">
+      <div class="card-head"><div><h2>Signature evidence</h2><div class="sub">{{ e.signature_level }} · {{ e.signed_at|dt }}</div></div></div>
+      <pre class="json">{{ json_pretty({'certificateSerial': e.certificate_serial, 'originalSha256': e.original_sha256, 'signedSha256': e.signed_sha256, 'timestamp': e.timestamp_info, 'consent': e.consent}) }}</pre>
+    </section>
+    {% endfor %}
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>Timeline</h2></div>
+      <div class="card-body">
+        <ul class="timeline">
+          {% for a in trail %}
+            <li class="{{ 'bad' if a.result == 'failure' }}"><div class="t">{{ a.action.split('.')[-1].replace('_', ' ')|capitalize }}</div>
+              <div class="m">{{ a.created_at|dt('%d %b %Y, %H:%M:%S') }} · {{ a.actor_label or a.actor_type }}</div></li>
+          {% else %}<li><div class="t">Received</div><div class="m">{{ d.created_at|dt }}</div></li>{% endfor %}
+        </ul>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><div><h2>Deposit</h2><div class="sub">{{ d.deposit_target.name ~ ' (' ~ d.deposit_target.kind ~ ')' if d.deposit_target else 'No target' }}</div></div></div>
+      {% if d.deposit_logs %}
+      <ul class="list small">
+        {% for l in d.deposit_logs[:6] %}
+        <li><div><div>{{ l.remote_file or '—' }}</div><div class="muted">{{ l.created_at|dt }} · attempt {{ l.attempt }}{% if l.message %} · {{ l.message[:120] }}{% endif %}</div></div>
+            <span class="pill {{ 'good' if l.status == 'success' else 'bad' }}">{{ l.status }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="card-body muted small">No deposit attempts yet.</div>{% endif %}
+      {% if current_user.is_admin and d.signed_key and targets %}
+      <div class="card-body">
+        <form method="post" action="{{ url_for('web.document_redeposit', public_id=d.public_id) }}" class="filters">{{ csrf() }}
+          <div class="field grow"><label for="target">Target</label><select id="target" name="target">
+            {% for t in targets %}<option value="{{ t.id }}" {{ 'selected' if t.id == d.deposit_target_id }}>{{ t.name }} ({{ t.kind }})</option>{% endfor %}</select></div>
+          <button class="btn" type="submit">{{ icon('refresh') }}Deposit again</button>
+        </form>
+      </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

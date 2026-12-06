@@ -1,0 +1,26 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import csrf with context %}
+{% block title %}{{ 'Edit deposit target' if t.id else 'New deposit target' }}{% endblock %}
+{% block settings_content %}
+<form class="card" method="post">{{ csrf() }}
+  <div class="card-body form-grid">
+    <div class="field"><label for="name">Name</label><input id="name" name="name" type="text" required value="{{ t.name or '' }}" placeholder="Head-office archive"></div>
+    {% if is_super %}<div class="field"><label for="client">Organisation</label><select id="client" name="client">
+      {% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if t.client_id == c.id }}>{{ c.name }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="field"><label for="kind">Type</label><select id="kind" name="kind" data-kind-select>
+      {% for k in kinds if is_super or k != 'directory' or t.kind == 'directory' %}<option value="{{ k }}" {{ 'selected' if t.kind == k }}>{{ {'sftp': 'SFTP (recommended)', 'ftps': 'FTPS (FTP over TLS)', 'ftp': 'FTP (unencrypted)', 'directory': 'Directory / network share'}[k] }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="remote_path">Folder</label><input id="remote_path" name="remote_path" type="text" value="{{ t.remote_path or '/' }}"><div class="hint">Remote path, or a local/mounted path for a directory</div></div>
+    <div class="field" data-remote><label for="host">Host</label><input id="host" name="host" type="text" value="{{ t.host or '' }}"></div>
+    <div class="field" data-remote><label for="port">Port</label><input id="port" name="port" type="number" value="{{ t.port or '' }}" placeholder="22 / 21"></div>
+    <div class="field" data-remote><label for="username">User name</label><input id="username" name="username" type="text" value="{{ t.username or '' }}" autocomplete="off"></div>
+    <div class="field" data-remote><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" placeholder="{{ 'Unchanged – leave blank to keep' if t.password else '' }}"></div>
+    <div class="field full" data-remote><label for="private_key">SSH private key (SFTP, optional)</label><textarea id="private_key" name="private_key" placeholder="{{ 'A key is stored – paste a new one to replace it' if t.private_key else '-----BEGIN OPENSSH PRIVATE KEY-----' }}"></textarea><div class="hint">Stored encrypted. Used instead of the password when present.</div></div>
+    <div class="field"><label for="filename_pattern">File name pattern</label><input id="filename_pattern" name="filename_pattern" type="text" value="{{ t.filename_pattern or '{external_ref}_{document_id}_{date}.pdf' }}"></div>
+    <div class="field"><label for="subfolder_pattern">Sub-folder pattern (optional)</label><input id="subfolder_pattern" name="subfolder_pattern" type="text" value="{{ t.subfolder_pattern or '' }}" placeholder="{yyyy}/{mm}/{channel}"></div>
+    <label class="check"><input type="checkbox" name="active" {{ 'checked' if t.active or not t.id }}> Active</label>
+    <label class="check"><input type="checkbox" name="is_default" {{ 'checked' if t.is_default }}> Default target for this client</label>
+    <label class="check full" data-ftp-only><input type="checkbox" name="accept_plain_ftp"> I accept that plain FTP sends credentials and documents unencrypted</label>
+  </div>
+  <div class="card-body actions"><button class="btn primary" type="submit">Save</button><a class="btn ghost" href="{{ url_for('web.deposit_targets') }}">Cancel</a></div>
+</form>
+{% endblock %}

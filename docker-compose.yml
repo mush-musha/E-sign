@@ -1,0 +1,95 @@
+# CATICS-SIGN – local / single-server deployment
+#   docker compose up --build            -> app + PostgreSQL
+#   docker compose --profile dev up      -> also starts a test SFTP server
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-catics_sign}
+      POSTGRES_USER: ${POSTGRES_USER:-catics}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-catics}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-catics} -d ${POSTGRES_DB:-catics_sign}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      # Build with the host's network: avoids DNS failures in Docker's build sandbox (seen on Fedora + firewalld).
+      network: host
+    image: catics-sign:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-catics}:${POSTGRES_PASSWORD:-catics}@db:5432/${POSTGRES_DB:-catics_sign}
+      STORAGE_DIR: /data/documents
+      SIGNING_P12_PATH: /data/pki/signer.p12
+    ports:
+      - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8000}:8000"
+    volumes:
+      - appdata:/data
+
+  # Reminders, expiry, stuck deposits and e-mail retries.
+  worker:
+    image: catics-sign:latest
+    restart: unless-stopped
+    depends_on:
+      - app
+    env_file: .env
+    environment:
+      ROLE: worker
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-catics}:${POSTGRES_PASSWORD:-catics}@db:5432/${POSTGRES_DB:-catics_sign}
+      STORAGE_DIR: /data/documents
+      SIGNING_P12_PATH: /data/pki/signer.p12
+    command: ["flask", "scheduler"]
+    healthcheck:  # the worker serves no web page: it is healthy when its heartbeat is recent
+      test: ["CMD", "python", "-c", "import os,sys,datetime as d,sqlalchemy as s;e=s.create_engine(os.environ['DATABASE_URL']);v=e.connect().execute(s.text(\"select value from settings where key='worker_heartbeat'\")).scalar();sys.exit(0 if v and (d.datetime.now(d.timezone.utc)-d.datetime.fromisoformat(v)).total_seconds()<600 else 1)"]
+      interval: 60s
+      timeout: 10s
+      start_period: 120s
+      retries: 3
+    volumes:
+      - appdata:/data
+
+  # Test mail server: set SMTP_HOST=mailpit, SMTP_PORT=1025, SMTP_STARTTLS=false in .env, then read mail at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: ["dev"]
+    ports:
+      - "8025:8025"
+
+  # Test SFTP server for deposit (FR-DEP-02). Host "sftp", port 22, user "deposit", password "deposit", folder "/upload".
+  sftp:
+    image: atmoz/sftp:alpine
+    profiles: ["dev"]
+    command: deposit:deposit:1001::upload
+    ports:
+      - "2222:22"
+
+  # Test FTP server for deposit. Start it with:  docker compose --profile ftp up -d ftp
+  # In CATICS-SIGN use host "ftp", port 21, user "deposit", password "deposit", folder "/".
+  # Deposited files appear in ./ftp-data on this computer.
+  ftp:
+    image: delfer/alpine-ftp-server:latest
+    profiles: ["ftp", "dev"]
+    restart: unless-stopped
+    environment:
+      USERS: "deposit|deposit|/ftp/deposit|1000"
+      MIN_PORT: "21000"
+      MAX_PORT: "21010"
+    ports:
+      - "127.0.0.1:2121:21"
+    volumes:
+      - ./ftp-data:/ftp/deposit
+
+volumes:
+  pgdata:
+  appdata:

@@ -1,0 +1,43 @@
+{% extends "public/base_public.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}{{ link.name }}{% endblock %}
+{% block brand_sub %}Electronic signature{% endblock %}
+{% block content %}
+{% if state != 'active' %}
+<section class="card"><div class="card-body center stack">
+  <h1>{{ link.name }}</h1>
+  <p class="muted">{% if state == 'full' %}This form has reached its response limit.{% elif state == 'expired' or state == 'ended' %}This form is closed.{% else %}This form is not available at the moment.{% endif %}
+  Please contact {{ link.client.name }}{% if link.client.contact_email %} at {{ link.client.contact_email }}{% endif %}.</p>
+</div></section>
+{% else %}
+<section class="card">
+  <div class="card-body">
+    <h1>{{ link.name }}</h1>
+    <p class="muted">{{ link.client.name }} asks you to review and sign <strong>{{ link.title }}</strong>.</p>
+    {% if link.message %}<div class="message-box">{{ link.message }}</div>{% endif %}
+  </div>
+</section>
+<div class="ceremony-grid">
+  <div class="pages">
+    {% for n in range(1, [link.page_count or 1, 3]|min + 1) %}<img class="page" src="{{ url_for('web.link_preview', token=link.token, n=n) }}" alt="Page {{ n }}" loading="lazy">{% endfor %}
+    {% if (link.page_count or 1) > 3 %}<p class="muted small center">You'll see all {{ link.page_count }} pages before you sign.</p>{% endif %}
+  </div>
+  <aside class="sign-panel">
+    <form class="card" method="post">{{ csrf() }}
+      <div class="card-head"><h2>Your details</h2></div>
+      <div class="card-body stack">
+        <div class="field"><label for="name">Full name</label><input id="name" name="name" type="text" autocomplete="name" value="{{ form.get('name', '') }}" required></div>
+        <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="email" value="{{ form.get('email', '') }}" required>
+          <div class="hint">{% if link.auth_method == 'email_otp' %}We'll send a code to this address to confirm it's you. {% endif %}Your signed copy is sent here.</div></div>
+        {% for f in fields %}
+        <div class="field"><label for="f_{{ f }}">{{ f.replace('_', ' ')|capitalize }}</label><input id="f_{{ f }}" name="field_{{ f }}" type="text" value="{{ form.get('field_' ~ f, '') }}"></div>
+        {% endfor %}
+        <div class="hp" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
+        <button class="btn primary block" type="submit">Continue to sign {{ icon('send') }}</button>
+        {% if link.countersigner_email %}<p class="muted small">After you sign, {{ link.countersigner_name }} countersigns and everyone receives the completed document.</p>{% endif %}
+      </div>
+    </form>
+  </aside>
+</div>
+{% endif %}
+{% endblock %}

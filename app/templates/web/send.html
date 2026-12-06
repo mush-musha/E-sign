@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Request signatures{% endblock %}
+{% block subheading %}<div class="sub">Send a document to one or more people. They get an e-mail link, review it and sign in the browser.</div>{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="grid grid-main" id="sign-form">{{ csrf() }}
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>1. Document</h2>
+        <div class="segmented" role="radiogroup">
+          <label><input type="radio" name="source" value="upload" {{ 'checked' if form.get('source', 'upload') == 'upload' }}><span>Upload PDF</span></label>
+          <label><input type="radio" name="source" value="template" {{ 'checked' if form.get('source') == 'template' }}><span>From template</span></label>
+          {% if drive %}<label><input type="radio" name="source" value="drive" {{ 'checked' if form.get('source') == 'drive' }}><span>Google Drive</span></label>{% endif %}
+        </div></div>
+      <div class="card-body stack">
+        {% if is_super %}<div class="field"><label for="org">Send on behalf of</label><select id="org" name="org" required>
+          {% for o in orgs %}<option value="{{ o.id }}" {{ 'selected' if form.get('org') == o.id|string }}>{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
+        <div data-source="upload" class="field"><label for="pdf">PDF file</label><input id="pdf" type="file" name="pdf" accept="application/pdf"></div>
+        <div data-source="template" class="hidden">
+          <div class="field"><label for="template">Template</label><select id="template" name="template"><option value="">Choose a template…</option>
+            {% for t in templates %}<option value="{{ t.id }}" data-fields="{{ t.fields|join(',') }}">{{ t.name }} · v{{ t.version }}{{ ' (shared)' if not t.client_id }}</option>{% endfor %}</select></div>
+          <div class="form-grid" id="template-fields"></div>
+        </div>
+        {% if drive %}
+        <div data-source="drive" class="hidden stack" id="drive-picker" data-url="{{ url_for('web.drive_files') }}">
+          <div class="inline-form"><div class="field grow"><label for="drive-q">Search your Drive ({{ drive.account_email or 'connected' }})</label><input id="drive-q" type="search" placeholder="Contract, NDA…"></div>
+            <button class="btn" type="button" id="drive-search">Search</button></div>
+          <input type="hidden" name="drive_file_id" id="drive_file_id" value="{{ form.get('drive_file_id', '') }}">
+          <div class="drive-list" id="drive-list" aria-live="polite"><p class="muted small">Search or press Search to list your recent PDFs.</p></div>
+        </div>
+        {% elif drive_configured and current_user.is_admin and not is_super %}
+        <p class="muted small">Tip: <a href="{{ url_for('web.integrations') }}">connect Google Drive</a> to send PDFs straight from Drive.</p>
+        {% endif %}
+        <div class="field"><label for="title">Document name</label><input id="title" name="title" type="text" value="{{ form.get('title', '') }}" placeholder="Employment contract – A. Koné"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><div><h2>2. Recipients</h2><div class="sub">In order: each person receives the document after the previous one acted</div></div>
+        <div class="segmented" role="radiogroup">
+          <label><input type="radio" name="routing" value="sequential" checked><span>In order</span></label>
+          <label><input type="radio" name="routing" value="parallel"><span>All at once</span></label>
+        </div></div>
+      <div class="card-body">
+        <div id="recipients"></div>
+        <template id="recipient-template">
+          <div class="recipient-row">
+            <div class="num-badge" data-num>1</div>
+            <div class="field"><label>Name</label><input name="r_name" type="text" list="contact-names" autocomplete="off" required></div>
+            <div class="field"><label>E-mail</label><input name="r_email" type="email" list="contact-emails" autocomplete="off" required></div>
+            <div class="field"><label>Role</label><select name="r_role"><option value="signer">Signer</option><option value="approver">Approver</option><option value="cc">Copy (CC)</option></select></div>
+            <div class="field"><label>Identity check</label><select name="r_auth" data-auth><option value="none">E-mail link only</option><option value="email_otp">E-mail code</option><option value="access_code">Access code</option></select></div>
+            <div class="field"><label>Access code</label><input name="r_code" type="text" placeholder="—" data-code disabled></div>
+            <button class="btn sm ghost" type="button" data-remove title="Remove">{{ icon('x') }}</button>
+          </div>
+        </template>
+        <div class="row-actions"><button class="btn sm" type="button" id="add-recipient">{{ icon('plus') }}Add recipient</button>
+          <button class="btn sm ghost" type="button" id="add-me" data-name="{{ current_user.name }}" data-email="{{ current_user.email }}">Add me</button>
+          {% if contacts %}<a class="small" href="{{ url_for('web.contacts') }}">{{ contacts|length }} contacts</a>{% endif %}</div>
+        <datalist id="contact-emails">{% for c in contacts %}<option value="{{ c.email }}" data-name="{{ c.name }}">{{ c.name }}{% if c.company %} · {{ c.company }}{% endif %}</option>{% endfor %}</datalist>
+        <datalist id="contact-names">{% for c in contacts %}<option value="{{ c.name }}" data-email="{{ c.email }}">{{ c.email }}</option>{% endfor %}</datalist>
+        <label class="check small"><input type="checkbox" name="save_contacts" checked> Save new recipients to contacts</label>
+      </div>
+    </section>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>3. Message &amp; options</h2></div>
+      <div class="card-body form-grid">
+        <div class="field full"><label for="message">Message to recipients</label><textarea id="message" name="message" class="plain" placeholder="Please review and sign before Friday.">{{ form.get('message', '') }}</textarea></div>
+        <div class="field"><label for="expires_days">Expires after (days)</label><input id="expires_days" name="expires_days" type="number" min="1" max="365" value="{{ form.get('expires_days', config.AGREEMENT_DEFAULT_EXPIRY_DAYS) }}"></div>
+        <div class="field"><label for="reminder_days">Remind every (days)</label><input id="reminder_days" name="reminder_days" type="number" min="1" max="30" value="{{ form.get('reminder_days', 2) }}"></div>
+        <div class="field"><label for="channel">Channel</label><select id="channel" name="channel">{% for c in channels %}<option value="{{ c }}">{{ c|capitalize }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="segment">Customer segment</label><input id="segment" name="segment" type="text" placeholder="e.g. OBA" value="{{ form.get('segment', '') }}"></div>
+        <div class="field full"><label for="external_reference">Your reference (optional)</label><input id="external_reference" name="external_reference" type="text" value="{{ form.get('external_reference', '') }}"></div>
+        <label class="check full"><input type="checkbox" name="initials" checked> Signers' initials on every page</label>
+        <label class="check full"><input type="checkbox" name="deposit" checked> Deposit the completed document to the default target</label>
+        {% if drive %}<input type="hidden" name="drive_option" value="1"><label class="check full"><input type="checkbox" name="save_to_drive" {{ 'checked' if drive.auto_save }}> Save the signed document to Google Drive{% if drive.folder_name %} ({{ drive.folder_name }}){% endif %}</label>{% endif %}
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>4. When</h2>
+        <div class="segmented" role="radiogroup">
+          <label><input type="radio" name="when" value="now" {{ 'checked' if form.get('when', 'now') == 'now' }}><span>Send now</span></label>
+          <label><input type="radio" name="when" value="later" {{ 'checked' if form.get('when') == 'later' }}><span>Schedule</span></label>
+        </div></div>
+      <div class="card-body hidden" data-when="later">
+        <div class="field"><label for="send_at">Send on (your local time)</label><input id="send_at" name="send_at" type="datetime-local" value="{{ form.get('send_at', '') }}"></div>
+        <input type="hidden" name="tz_offset" id="tz_offset" value="0">
+        <p class="muted small">Expiry and reminders start counting from the send date. You can send it earlier or cancel it from the document page.</p>
+      </div>
+    </section>
+    <button class="btn primary block" type="submit" id="send-button">{{ icon('send') }}<span>Send for signature</span></button>
+    <p class="muted small">When everyone has signed, the document gets a signature page and a certificate of completion, and is sealed with the platform certificate.</p>
+  </div>
+</form>
+{% endblock %}

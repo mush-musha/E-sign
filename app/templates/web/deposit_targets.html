@@ -1,0 +1,27 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import csrf, icon with context %}
+{% block title %}Deposit targets{% endblock %}
+{% block subheading %}<div class="sub">Where signed documents are delivered: SFTP, FTPS, FTP or a directory</div>{% endblock %}
+{% block actions %}<a class="btn primary" href="{{ url_for('web.deposit_target_form') }}">{{ icon('plus') }}New target</a>{% endblock %}
+{% block settings_content %}
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Name</th>{% if is_super %}<th>Organisation</th>{% endif %}<th>Type</th><th>Location</th><th>File name</th><th>State</th><th></th></tr></thead>
+    <tbody>
+    {% for t in rows %}
+      <tr>
+        <td><a href="{{ url_for('web.deposit_target_form', tid=t.id) }}">{{ t.name }}</a>{% if t.is_default %} <span class="tag">default</span>{% endif %}</td>
+        {% if is_super %}<td>{{ t.client.code }}</td>{% endif %}
+        <td><span class="tag">{{ t.kind|upper }}</span></td>
+        <td class="mono small">{% if t.kind != 'directory' %}{{ t.username or '' }}{{ '@' if t.username }}{{ t.host }}{{ ':' ~ t.port if t.port }}{% endif %}{{ t.remote_path }}{% if t.subfolder_pattern %}/{{ t.subfolder_pattern }}{% endif %}</td>
+        <td class="mono small">{{ t.filename_pattern }}</td>
+        <td><span class="pill {{ 'good' if t.active else '' }}">{{ 'Active' if t.active else 'Disabled' }}</span></td>
+        <td class="right"><form class="inline" method="post" action="{{ url_for('web.deposit_target_test', tid=t.id) }}">{{ csrf() }}<button class="btn sm" type="submit">Test connection</button></form></td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="table-empty">No deposit targets yet.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+<div class="callout small">Failed deposits are retried automatically ({{ config.DEPOSIT_MAX_ATTEMPTS }} attempts with exponential back-off), then flagged <strong>Deposit failed</strong> and raised as an alert.
+File-name placeholders: <code>{external_ref}</code> <code>{document_id}</code> <code>{signatory_id}</code> <code>{channel}</code> <code>{date}</code> <code>{datetime}</code> <code>{yyyy}</code> <code>{mm}</code> <code>{dd}</code>.</div>
+{% endblock %}

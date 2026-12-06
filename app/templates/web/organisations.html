@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Organisations{% endblock %}
+{% block subheading %}<div class="sub">Every tenant on the platform · activity over the last {{ days }} days · self-registration: <strong>{{ mode }}</strong></div>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ url_for('web.platform_settings') }}">{{ icon('settings') }}Registration settings</a>
+  <a class="btn primary" href="{{ url_for('web.organisation_new') }}">{{ icon('plus') }}Register organisation</a>
+{% endblock %}
+{% block content %}
+<div class="kpis">
+  <div class="kpi"><div class="label">Organisations</div><div class="value">{{ totals.orgs }}</div><div class="note">{{ totals.active }} active</div></div>
+  <a class="kpi {{ 'accent' if totals.pending }}" href="{{ url_for('web.organisations', status='pending') }}"><div class="label">Awaiting approval</div><div class="value">{{ totals.pending }}</div><div class="note">self-registered</div></a>
+  <div class="kpi"><div class="label">Documents ({{ days }} d)</div><div class="value">{{ totals.docs|num }}</div><div class="note">all organisations</div></div>
+  <div class="kpi"><div class="label">Signed ({{ days }} d)</div><div class="value">{{ totals.signed|num }}</div><div class="note">{{ '%.1f'|format(totals.signed * 100 / totals.docs if totals.docs else 0) }}% completion</div></div>
+  <a class="kpi" href="{{ url_for('web.dashboard') }}"><div class="label">Platform analytics</div><div class="value">→</div><div class="note">compare organisations</div></a>
+</div>
+<form class="card card-body filters" method="get" data-autosubmit>
+  <div class="field grow"><label for="q">Search</label><input id="q" name="q" type="text" value="{{ request.args.get('q', '') }}" placeholder="Name, code or contact e-mail"></div>
+  <div class="field"><label for="status">Status</label><select id="status" name="status"><option value="">Any</option>
+    {% for s in ['pending', 'active', 'suspended', 'rejected'] %}<option value="{{ s }}" {{ 'selected' if request.args.get('status') == s }}>{{ s|capitalize }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="days">Activity window</label><select id="days" name="days">
+    {% for d in [7, 30, 90, 365] %}<option value="{{ d }}" {{ 'selected' if days == d }}>{{ d }} days</option>{% endfor %}</select></div>
+  <button class="btn" type="submit">Filter</button>
+</form>
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Organisation</th><th>Status</th><th class="num">Users</th><th class="num">Documents</th><th class="num">Signed</th><th class="num">Rate</th><th class="num">Open</th><th class="num">Failed</th><th>Quota</th><th>Last activity</th><th></th></tr></thead>
+    <tbody>
+    {% for o in rows %}{% set m = metrics.get(o.id, {}) %}
+      <tr>
+        <td><a href="{{ url_for('web.organisation_detail', oid=o.id) }}"><strong>{{ o.name }}</strong></a>{% if o.is_main %} <span class="pill info">Main</span>{% endif %}
+            <div class="muted small"><span class="swatch" data-color="{{ o.brand_color }}"></span> {{ o.code }} · {{ o.country or '—' }}{% if o.self_registered %} · self-registered{% endif %}</div></td>
+        <td><span class="pill {{ {'active': 'good', 'pending': 'info', 'suspended': 'bad', 'rejected': ''}[o.status] }}">{{ o.status }}</span></td>
+        <td class="num">{{ users.get(o.id, 0) }}</td>
+        <td class="num">{{ m.total|default(0)|num }}</td>
+        <td class="num">{{ m.signed|default(0)|num }}</td>
+        <td class="num">{{ m.rate|default(0) }}%</td>
+        <td class="num">{{ m.open|default(0) }}</td>
+        <td class="num">{% if m.failed %}<span class="pill bad">{{ m.failed }}</span>{% else %}0{% endif %}</td>
+        <td class="small nowrap">{% if o.signature_quota %}{{ o.signatures_used|num }} / {{ o.signature_quota|num }}{% else %}{{ o.signatures_used|num }} / unlimited{% endif %}</td>
+        <td class="small nowrap">{{ m.last|dt('%d %b %Y') if m.last else '—' }}</td>
+        <td class="right nowrap">
+          {% if o.status == 'pending' %}
+            <form class="inline" method="post" action="{{ url_for('web.organisation_action', oid=o.id, action='approve') }}">{{ csrf() }}<button class="btn sm primary" type="submit">Approve</button></form>
+            <form class="inline" method="post" action="{{ url_for('web.organisation_action', oid=o.id, action='reject') }}" data-confirm="Reject {{ o.name }}? They will be told by e-mail. To give a reason, open the organisation.">{{ csrf() }}<button class="btn sm danger" type="submit">Reject</button></form>
+          {% else %}
+            <a class="btn sm ghost" href="{{ url_for('web.dashboard', org=o.id) }}">Analytics</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}<tr><td colspan="11" class="table-empty">No organisations match.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

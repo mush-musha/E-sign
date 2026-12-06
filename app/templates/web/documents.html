@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import status, pagination, icon, csrf with context %}
+{% block title %}Documents{% endblock %}
+{% block subheading %}<div class="sub">{% if request.args.get('day') %}Filtered from analytics: {{ request.args.get('day') }}{{ (' + ' ~ (request.args.get('span')|int - 1) ~ ' days') if request.args.get('span', '1') != '1' }} · <a href="{{ url_for('web.documents') }}">clear</a>{% else %}Agreements sent for signature and documents sealed through the API{% endif %}</div>{% endblock %}
+{% block actions %}
+  {% if current_user.is_admin and request.args.get('status') == 'deposit_failed' and p.total %}
+  <form class="inline" method="post" action="{{ url_for('web.redeposit_failed') }}" data-confirm="Retry the deposit of every failed document?">{{ csrf() }}
+    <button class="btn" type="submit">{{ icon('refresh') }}Retry all failed deposits</button></form>
+  {% endif %}
+  <a class="btn" href="{{ url_for('web.documents_export', **request.args) }}">{{ icon('download') }}Export CSV</a>
+  {% if current_user.can_send %}<a class="btn" href="{{ url_for('web.sign_myself') }}">{{ icon('sign') }}Sign myself</a><a class="btn primary" href="{{ url_for('web.send') }}">{{ icon('send') }}Send for signatures</a>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="docs-layout">
+  <aside class="docs-nav card">
+    <nav class="subnav">
+      {% for key, (label, _) in tabs.items() %}
+      {% set base_args = {'client': request.args.get('client')} if request.args.get('client') else {} %}
+      <a href="{{ url_for('web.documents', tab=key, **base_args) }}" class="{{ 'active' if tab == key and not request.args.get('folder') }}">{{ label }}{% if tab_counts.get(key) %}<span class="count-soft">{{ tab_counts[key] }}</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    <div class="subnav-label">Folders</div>
+    <nav class="subnav">
+      {% for f in folders %}
+      <a href="{{ url_for('web.documents', folder=f.id) }}" class="{{ 'active' if request.args.get('folder') == f.id|string }}">{{ icon('documents') }}{{ f.name }}<span class="count-soft">{{ fcounts.get(f.id, 0) }}</span></a>
+      {% else %}<p class="muted small subnav-empty">No folders yet.</p>{% endfor %}
+    </nav>
+    {% if current_user.can_send %}
+    <form method="post" action="{{ url_for('web.folder_create') }}" class="folder-new">{{ csrf() }}
+      {% if is_super and request.args.get('client') %}<input type="hidden" name="org" value="{{ request.args.get('client') }}">{% endif %}
+      <input name="name" type="text" placeholder="New folder" aria-label="New folder name" maxlength="120" required>
+      <button class="btn sm" type="submit" title="Create folder">{{ icon('plus') }}</button>
+    </form>
+    {% if request.args.get('folder') %}
+    <form method="post" action="{{ url_for('web.folder_delete', fid=request.args.get('folder')) }}" data-confirm="Delete this folder? Documents stay in All documents." class="folder-del">{{ csrf() }}<button class="btn sm ghost danger" type="submit">Delete this folder</button></form>
+    {% endif %}
+    {% endif %}
+  </aside>
+
+  <div class="grid">
+    <form class="card card-body filters" method="get" data-autosubmit>
+      {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+      {% if request.args.get('folder') %}<input type="hidden" name="folder" value="{{ request.args.get('folder') }}">{% endif %}
+      <div class="field grow"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Document name, reference, recipient or ID"></div>
+      <div class="field"><label for="channel">Channel</label>
+        <select id="channel" name="channel"><option value="">Any channel</option>
+          {% for c in channels %}<option value="{{ c }}" {{ 'selected' if request.args.get('channel') == c }}>{{ c|capitalize }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="workflow">Type</label>
+        <select id="workflow" name="workflow"><option value="">All types</option>
+          <option value="agreement" {{ 'selected' if request.args.get('workflow') == 'agreement' }}>Sent for signature</option>
+          <option value="api" {{ 'selected' if request.args.get('workflow') == 'api' }}>API / instant seal</option></select></div>
+      {% if is_super %}<div class="field"><label for="client">Organisation</label>
+        <select id="client" name="client"><option value="">All organisations</option>
+          {% for c in orgs %}<option value="{{ c.id }}" {{ 'selected' if request.args.get('client') == c.id|string }}>{{ c.name }}</option>{% endfor %}</select></div>{% endif %}
+      {% for k in ['day', 'span', 'bulk', 'segment', 'status'] if request.args.get(k) %}<input type="hidden" name="{{ k }}" value="{{ request.args.get(k) }}">{% endfor %}
+      <button class="btn" type="submit">Search</button>
+    </form>
+
+    <form class="card" method="post" action="{{ url_for('web.documents_move') }}">{{ csrf() }}
+      <div class="card-head">
+        <h2>{{ tabs[tab][0] if tab in tabs else ('Folder' if request.args.get('folder') else 'Documents') }} <span class="muted small">· {{ p.total }}</span></h2>
+        <div class="row-actions">
+        {% if is_super %}<button class="btn sm ghost danger" type="submit" formaction="{{ url_for('web.documents_delete') }}" data-confirm-click="Delete the selected documents for good? Their files are erased and this cannot be undone.">{{ icon('x') }}Delete selected</button>{% endif %}
+        {% if current_user.can_send and folders %}
+        <div class="inline-form move-form"><select name="folder" aria-label="Move to folder"><option value="">Move selected to…</option><option value="none">No folder</option>{% for f in folders %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select><button class="btn sm" type="submit">Move</button></div>
+        {% endif %}
+        </div>
+      </div>
+      <div class="table-wrap">
+      <table class="doc-table">
+        <thead><tr><th class="chk"><input type="checkbox" id="select-all" aria-label="Select all"></th><th>Document</th><th>Recipients</th>{% if is_super %}<th>Organisation</th>{% endif %}<th>Status</th><th>Last change</th><th></th></tr></thead>
+        <tbody>
+        {% for d in p.items %}
+          {% set active = d.recipients|selectattr('role', 'ne', 'cc')|list %}
+          {% set done = active|selectattr('status', 'in', ['signed', 'approved'])|list %}
+          <tr>
+            <td class="chk"><input type="checkbox" name="doc" value="{{ d.public_id }}" aria-label="Select {{ d.title }}"></td>
+            <td><a href="{{ url_for('web.draft_step', public_id=d.public_id, step='fields' if (d.options or {}).get('self') else 'recipients') if d.status == 'draft' else url_for('web.document_detail', public_id=d.public_id) }}"><strong>{{ d.title if d.workflow == 'agreement' else d.external_reference }}</strong></a>
+              <div class="muted small">{% if d.folder %}{{ icon('documents') }} {{ d.folder.name }} · {% endif %}{% if d.workflow == 'agreement' %}{{ d.page_count }} page{{ 's' if d.page_count != 1 }}{% if (d.options or {}).get('self') %} · signed by me{% endif %}{% else %}<span class="mono">{{ d.public_id|short }}</span> · API{% endif %}</div></td>
+            <td>{% if d.workflow == 'agreement' %}
+              <div class="avatars">{% for r in active[:4] %}<span class="avatar {{ 'ok' if r.status in ('signed', 'approved') else 'bad' if r.status == 'declined' }}" title="{{ r.name }} – {{ r.status }}">{{ (r.name or r.role_name or '?')[:1]|upper }}</span>{% endfor %}{% if active|length > 4 %}<span class="avatar more">+{{ active|length - 4 }}</span>{% endif %}</div>
+              <div class="muted small">{% if d.status == 'draft' %}{{ active|length }} recipient{{ 's' if active|length != 1 }}{% else %}{{ done|length }} of {{ active|length }} done{% endif %}</div>
+              {% else %}{{ d.signatory.full_name }}<div class="muted small">{{ d.signatory.external_id }}</div>{% endif %}</td>
+            {% if is_super %}<td>{{ d.client.code }}</td>{% endif %}
+            <td>{{ status(d.status) }}</td>
+            <td class="nowrap small">{{ (d.completed_at or d.signed_at or d.cancelled_at or d.created_at)|dt('%d %b %Y, %H:%M') }}</td>
+            <td class="nowrap">{% if d.status == 'draft' %}<a class="btn sm" href="{{ url_for('web.draft_step', public_id=d.public_id, step='fields' if (d.options or {}).get('self') else 'recipients') }}">Continue</a>
+              {% elif d.signed_key %}<a class="btn sm ghost" href="{{ url_for('web.document_file', public_id=d.public_id, kind='signed') }}" title="Download">{{ icon('download') }}</a>{% endif %}</td>
+          </tr>
+        {% else %}<tr><td colspan="8" class="table-empty">{% if tab == 'drafts' %}No drafts.{% elif tab == 'mine' %}Nothing is waiting for you.{% else %}No documents here yet.{% endif %}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {{ pagination(p, 'web.documents') }}
+    </form>
+  </div>
+</div>
+{% endblock %}

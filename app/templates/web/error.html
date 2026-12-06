@@ -1,0 +1,5 @@
+{% extends "public/base_public.html" %}
+{% block title %}{{ code }}{% endblock %}
+{% block content %}
+<div class="card error-page"><div class="code">{{ code }}</div><p>{{ message }}</p><a class="btn" href="{{ url_for('web.dashboard') }}">Back to the console</a></div>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}My account{% endblock %}
+{% block subheading %}<div class="sub">{{ user.email }} · {{ user.role_label }}{% if user.client %} · {{ user.client.name }}{% endif %}</div>{% endblock %}
+{% block settings_content %}
+{% if recovery %}
+<div class="callout"><strong>Your recovery codes</strong> – save them somewhere safe (a password manager or printed). Each code works once if you lose your phone. They are shown only now.
+  <div class="code-grid">{% for c in recovery %}<code>{{ c }}</code>{% endfor %}</div>
+  <button class="btn sm" type="button" data-copy="{{ recovery|join('\n') }}">Copy</button>
+</div>
+{% endif %}
+<div class="grid grid-main">
+  <section class="card">
+    <div class="card-head"><div><h2>Two-step verification</h2><div class="sub">A code from an authenticator app on your phone, in addition to your password</div></div>
+      {% if user.totp_enabled %}<span class="pill good">On</span>{% else %}<span class="pill {{ 'warn' if required else '' }}">{{ 'Required' if required else 'Off' }}</span>{% endif %}</div>
+    <div class="card-body stack">
+      {% if user.totp_enabled %}
+        <p>Each time you sign in you'll enter a 6-digit code from your authenticator app. You have <strong>{{ remaining }}</strong> unused recovery code{{ 's' if remaining != 1 }}.</p>
+        <form method="post" class="inline-form">{{ csrf() }}<input type="hidden" name="action" value="2fa_recovery">
+          <div class="field"><label for="rc-code">Current code</label><input id="rc-code" name="code" type="text" inputmode="numeric" maxlength="6" required></div>
+          <button class="btn" type="submit">{{ icon('refresh') }}New recovery codes</button></form>
+        {% if not required %}
+        <details class="more"><summary>Turn off two-step verification</summary>
+          <form method="post" class="inline-form" data-confirm="Turn off two-step verification?">{{ csrf() }}<input type="hidden" name="action" value="2fa_disable">
+            <div class="field"><label for="d-pass">Password</label><input id="d-pass" name="password" type="password" required></div>
+            <div class="field"><label for="d-code">Code</label><input id="d-code" name="code" type="text" required></div>
+            <button class="btn danger" type="submit">Turn off</button></form>
+        </details>
+        {% endif %}
+      {% elif pending %}
+        <ol class="steps">
+          <li>Install an authenticator app: Google Authenticator, Microsoft Authenticator, Authy or 1Password.</li>
+          <li>Scan this QR code with the app (or enter the key by hand).</li>
+          <li>Type the 6-digit code the app shows.</li>
+        </ol>
+        <div class="totp-setup">
+          <img class="qr" src="{{ url_for('web.account_2fa_qr') }}" alt="QR code for your authenticator app" width="200" height="200">
+          <div class="stack">
+            <div class="secret"><span class="muted small">Key</span><code>{{ pending }}</code><button class="btn sm" type="button" data-copy="{{ pending }}">Copy</button></div>
+            <form method="post" class="inline-form">{{ csrf() }}<input type="hidden" name="action" value="2fa_confirm">
+              <div class="field"><label for="code">Code from the app</label><input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus class="otp-input"></div>
+              <button class="btn primary" type="submit">{{ icon('check') }}Turn on</button></form>
+            <form method="post">{{ csrf() }}<input type="hidden" name="action" value="2fa_cancel"><button class="btn sm ghost" type="submit">Cancel</button></form>
+          </div>
+        </div>
+      {% else %}
+        <p>{% if required %}<strong>Your organisation requires two-step verification.</strong> {% endif %}Protect your account even if someone learns your password.</p>
+        <form method="post">{{ csrf() }}<input type="hidden" name="action" value="2fa_start"><button class="btn primary" type="submit">Set up two-step verification</button></form>
+      {% endif %}
+    </div>
+  </section>
+  <div class="grid">
+    <form class="card" method="post">{{ csrf() }}<input type="hidden" name="action" value="profile">
+      <div class="card-head"><h2>Profile</h2></div>
+      <div class="card-body stack">
+        <div class="field"><label for="name">Your name</label><input id="name" name="name" type="text" value="{{ user.name }}" required></div>
+        <div class="field"><label>E-mail</label><input type="email" value="{{ user.email }}" disabled></div>
+        <div class="field"><label for="language">Language</label><select id="language" name="language">{% for code, label in languages.items() %}<option value="{{ code }}" {{ 'selected' if (user.language or lang) == code }}>{{ label }}</option>{% endfor %}</select></div>
+        <button class="btn" type="submit">Save</button>
+      </div>
+    </form>
+    <form class="card" method="post">{{ csrf() }}<input type="hidden" name="action" value="password">
+      <div class="card-head"><h2>Password</h2></div>
+      <div class="card-body stack">
+        <div class="field"><label for="current">Current password</label><input id="current" name="current" type="password" autocomplete="current-password" required></div>
+        <div class="field"><label for="new">New password</label><input id="new" name="new" type="password" autocomplete="new-password" minlength="10" required></div>
+        <div class="field"><label for="new2">Repeat new password</label><input id="new2" name="new2" type="password" autocomplete="new-password" minlength="10" required></div>
+        <button class="btn" type="submit">Change password</button>
+      </div>
+    </form>
+    <section class="card">
+      <div class="card-head"><div><h2>Your data</h2><div class="sub">Download what the platform holds about you, or ask for your account to be deleted</div></div></div>
+      <div class="card-body stack">
+        <div><a class="btn" href="{{ url_for('web.account_export') }}">{{ icon('download') }}Download my data (ZIP)</a></div>
+        <details><summary class="btn ghost sm">Delete my account…</summary>
+          <form method="post" action="{{ url_for('web.account_delete_request') }}" class="stack" data-confirm="Send a request to delete your account?">{{ csrf() }}
+            <p class="small muted">Your administrators receive the request. When it is carried out your account is closed and your name and e-mail are replaced with placeholders. Documents you sent stay with your organisation.</p>
+            <div class="field"><label for="del-reason">Reason (optional)</label><input id="del-reason" name="reason" type="text" maxlength="500"></div>
+            <div class="field"><label for="del-pw">Your password</label><input id="del-pw" name="password" type="password" autocomplete="current-password" required></div>
+            <div><button class="btn danger" type="submit">Request deletion</button></div>
+          </form></details>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

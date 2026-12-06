@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf, status with context %}
+{% block title %}{{ link.name }}{% endblock %}
+{% block subheading %}<div class="sub">Sign link · {{ link.template.name if link.template else 'Uploaded PDF' }} · created {{ link.created_at|dt('%d %b %Y') }}{% if link.created_by %} by {{ link.created_by.name }}{% endif %}</div>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ url_for('web.links') }}">All links</a>
+  {% if link.status == 'active' %}<form method="post" action="{{ url_for('web.link_action', lid=link.id, action='pause') }}">{{ csrf() }}<button class="btn" type="submit">Pause</button></form>
+  {% elif link.status == 'paused' %}<form method="post" action="{{ url_for('web.link_action', lid=link.id, action='resume') }}">{{ csrf() }}<button class="btn primary" type="submit">Resume</button></form>{% endif %}
+  {% if link.status != 'ended' %}<form method="post" action="{{ url_for('web.link_action', lid=link.id, action='end') }}" data-confirm="End this link? People can no longer use it.">{{ csrf() }}<button class="btn danger" type="submit">End link</button></form>{% endif %}
+{% endblock %}
+{% block content %}
+{% set tones = {'active': 'good', 'paused': 'warn', 'ended': '', 'expired': '', 'full': 'info'} %}
+<div class="kpis">
+  <div class="kpi"><div class="label">Status</div><div class="value"><span class="pill {{ tones.get(link.state, '') }}">{{ link.state|capitalize }}</span></div></div>
+  <div class="kpi"><div class="label">Responses</div><div class="value">{{ link.responses }}{% if link.max_responses %}<span class="muted"> / {{ link.max_responses }}</span>{% endif %}</div></div>
+  <div class="kpi"><div class="label">Signed</div><div class="value">{{ signed }}</div></div>
+  <div class="kpi"><div class="label">Ends</div><div class="value small-value">{{ link.expires_at|dt('%d %b %Y') if link.expires_at else 'Never' }}</div></div>
+</div>
+<div class="grid grid-main">
+  <section class="card">
+    <div class="card-head"><h2>Responses</h2></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Signer</th><th>Status</th><th>Received</th><th></th></tr></thead>
+      <tbody>
+      {% for d in docs %}
+        {% set s = d.recipients[0] if d.recipients else None %}
+        <tr><td>{{ s.name if s else '—' }}<div class="muted small">{{ s.email if s }}</div></td><td>{{ status(d.status) }}</td>
+          <td class="muted small">{{ d.created_at|dt }}</td><td><a class="btn sm ghost" href="{{ url_for('web.document_detail', public_id=d.public_id) }}">Open</a></td></tr>
+      {% else %}
+        <tr><td colspan="4" class="empty">No responses yet.</td></tr>
+      {% endfor %}
+      </tbody></table></div>
+  </section>
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>Share</h2></div>
+      <div class="card-body stack center">
+        <img class="qr" src="{{ url_for('web.link_qr', lid=link.id, fmt='svg') }}" alt="QR code for this sign link" width="200" height="200">
+        <div class="secret"><code>{{ url }}</code><button class="btn sm" type="button" data-copy="{{ url }}">Copy</button></div>
+        <div class="row-actions"><a class="btn sm" href="{{ url_for('web.link_qr', lid=link.id, fmt='png') }}">{{ icon('download') }}QR code (PNG)</a>
+          <a class="btn sm ghost" href="{{ url }}" target="_blank" rel="noopener">{{ icon('external') }}Open form</a></div>
+      </div>
+    </section>
+    <form class="card" method="post" action="{{ url_for('web.link_action', lid=link.id, action='limits') }}">{{ csrf() }}
+      <div class="card-head"><h2>Limits</h2></div>
+      <div class="card-body stack">
+        <div class="field"><label for="max_responses">Response limit</label><input id="max_responses" name="max_responses" type="number" min="1" value="{{ link.max_responses or '' }}" placeholder="No limit"></div>
+        <div class="field"><label for="expires_days">Ends in (days from now)</label><input id="expires_days" name="expires_days" type="number" min="1" placeholder="Never"></div>
+        <dl class="kv small"><dt>Identity check</dt><dd>{{ 'E-mail code' if link.auth_method == 'email_otp' else 'None' }}</dd>
+          <dt>Countersigner</dt><dd>{{ link.countersigner_name ~ ' (' ~ link.countersigner_email ~ ')' if link.countersigner_email else '—' }}</dd>
+          <dt>Google Drive</dt><dd>{{ 'Saved' if link.save_to_drive else 'Organisation default' }}</dd></dl>
+        <button class="btn" type="submit">Update</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

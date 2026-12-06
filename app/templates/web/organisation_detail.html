@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf, status, meter with context %}
+{% block title %}{{ org.name }}{% endblock %}
+{% block subheading %}<div class="sub"><span class="pill {{ {'active': 'good', 'pending': 'info', 'suspended': 'bad', 'rejected': ''}[org.status] }}">{{ org.status }}</span> <span class="tag">{{ org.code }}</span>{% if org.is_main %} <span class="pill info">Main organisation</span>{% endif %} {{ org.sector or '' }} {{ ('· ' ~ org.country) if org.country }} · registered {{ org.created_at|dt('%d %b %Y') }}{{ ' (self-registration)' if org.self_registered }}</div>{% endblock %}
+{% block actions %}
+  <a class="btn" href="{{ url_for('web.dashboard', org=org.id) }}">{{ icon('dashboard') }}Analytics</a>
+  <a class="btn" href="{{ url_for('web.documents', client=org.id) }}">{{ icon('documents') }}Documents</a>
+  <a class="btn" href="{{ url_for('web.org_settings', org=org.id) }}">{{ icon('settings') }}Settings &amp; API</a>
+  <a class="btn" href="{{ url_for('web.branding', org=org.id) }}">Branding</a>
+  <a class="btn" href="{{ url_for('web.integrations', org=org.id) }}">Integrations</a>
+  {% if org.status == 'pending' %}
+    <form class="inline" method="post" action="{{ url_for('web.organisation_action', oid=org.id, action='approve') }}">{{ csrf() }}<button class="btn primary" type="submit">{{ icon('check') }}Approve</button></form>
+    <details class="pop-form">
+      <summary class="btn danger">Reject…</summary>
+      <form class="pop-body stack" method="post" action="{{ url_for('web.organisation_action', oid=org.id, action='reject') }}">{{ csrf() }}
+        <div class="field"><label for="reject-reason">Reason – sent to them</label>
+          <textarea id="reject-reason" name="reason" class="plain" maxlength="1000" placeholder="Example: the business registration certificate is missing or unreadable."></textarea></div>
+        <input type="hidden" name="notify" value="off">
+        <label class="check"><input type="checkbox" name="notify" value="on" checked> E-mail {{ org.contact_email or 'the organisation admins' }}</label>
+        <button class="btn danger" type="submit">Reject registration</button>
+      </form>
+    </details>
+  {% elif org.is_main %}
+    <span class="muted small">Main organisation – cannot be suspended</span>
+  {% elif org.status == 'active' %}
+    <form class="inline" method="post" action="{{ url_for('web.organisation_action', oid=org.id, action='suspend') }}" data-confirm="Suspend {{ org.name }}? Its users and API access stop immediately.">{{ csrf() }}<button class="btn danger" type="submit">Suspend</button></form>
+  {% else %}
+    <form class="inline" method="post" action="{{ url_for('web.organisation_action', oid=org.id, action='reactivate') }}">{{ csrf() }}<button class="btn primary" type="submit">Reactivate</button></form>
+  {% endif %}
+{% endblock %}
+{% block content %}
+<div class="kpis">
+  <div class="kpi"><div class="label">Documents (30 d)</div><div class="value">{{ m30.total|default(0)|num }}</div><div class="note">{{ mall.total|default(0)|num }} all time</div></div>
+  <div class="kpi accent"><div class="label">Signed (30 d)</div><div class="value">{{ m30.signed|default(0)|num }}</div><div class="note">{{ m30.rate|default(0) }}% completion</div></div>
+  <div class="kpi"><div class="label">In progress</div><div class="value">{{ m30.open|default(0) }}</div><div class="note">out for signature</div></div>
+  <div class="kpi"><div class="label">Failures (30 d)</div><div class="value">{{ m30.failed|default(0) }}</div><div class="note">signing or deposit</div></div>
+  <div class="kpi"><div class="label">Last activity</div><div class="value small-value">{{ m30.last|dt('%d %b') if m30.last else '—' }}</div><div class="note">{{ users|length }} users</div></div>
+</div>
+<div class="grid grid-main">
+  <div class="grid">
+    <section class="card"><div class="card-head"><h2>Latest documents</h2><a class="small" href="{{ url_for('web.documents', client=org.id) }}">All</a></div>
+      <div class="table-wrap"><table class="small"><thead><tr><th>Document</th><th>Type</th><th>Status</th><th>Created</th></tr></thead><tbody>
+      {% for d in recent %}<tr><td><a href="{{ url_for('web.document_detail', public_id=d.public_id) }}">{{ d.title or d.external_reference }}</a></td><td>{{ 'Agreement' if d.workflow == 'agreement' else 'API' }}</td><td>{{ status(d.status) }}</td><td>{{ d.created_at|dt }}</td></tr>
+      {% else %}<tr><td colspan="4" class="table-empty">No documents yet.</td></tr>{% endfor %}</tbody></table></div></section>
+    <section class="card"><div class="card-head"><h2>Users</h2><a class="small" href="{{ url_for('web.users', org=org.id) }}">Manage</a></div>
+      <ul class="list small">{% for u in users %}<li><span>{{ u.name }} <span class="muted">{{ u.email }}</span></span><span><span class="tag">{{ u.role_label }}</span> {% if not u.active %}<span class="pill bad">disabled</span>{% endif %}</span></li>{% else %}<li class="muted">No users.</li>{% endfor %}</ul></section>
+  </div>
+  <div class="grid">
+    <section class="card"><div class="card-head"><div><h2>Signature quota</h2><div class="sub">Signatures this organisation may consume from the platform certificate</div></div></div>
+      <form class="card-body stack" method="post" action="{{ url_for('web.organisation_action', oid=org.id, action='quota') }}">{{ csrf() }}
+        {% if org.signature_quota %}{{ meter(org.signatures_used, org.signature_quota) }}<p class="muted small">{{ org.signatures_used|num }} used of {{ org.signature_quota|num }}</p>{% else %}<p class="muted small">{{ org.signatures_used|num }} used · no limit</p>{% endif %}
+        <div class="field"><label for="quota">Quota (blank = unlimited)</label><input id="quota" name="quota" type="number" min="0" value="{{ org.signature_quota or '' }}"></div>
+        <label class="check"><input type="checkbox" name="reset_used"> Reset the used counter (new billing period)</label>
+        <button class="btn" type="submit">Save quota</button>
+      </form></section>
+    <section class="card"><div class="card-head"><h2>Contact</h2></div><div class="card-body"><dl class="kv">
+      <dt>Contact</dt><dd>{{ org.contact_name or '—' }}</dd><dt>E-mail</dt><dd>{{ org.contact_email or '—' }}</dd>
+      <dt>Phone</dt><dd>{{ org.phone or '—' }}</dd><dt>API client_id</dt><dd class="mono small">{{ org.client_key }}</dd>
+      <dt>Deposit targets</dt><dd>{{ targets|length }}</dd><dt>Approved</dt><dd>{{ org.approved_at|dt if org.approved_at else '—' }}</dd></dl></div></section>
+    <section class="card"><div class="card-head"><div><h2>Verification documents</h2><div class="sub">Submitted for the registration review</div></div><span class="muted small">{{ kyb|length }}</span></div>
+      <ul class="list small">
+      {% for k in kyb %}
+        <li class="kyb-row"><span><a href="{{ url_for('web.org_document_file', did=k.id) }}" target="_blank" rel="noopener">{{ k.filename }}</a><div class="muted">{{ k.kind_label }} · {{ k.size_bytes|filesize }} · {{ k.uploaded_at|dt('%d %b %Y') }}{% if k.review_note %} · “{{ k.review_note }}”{% endif %}</div></span>
+          <span class="row-actions"><span class="pill {{ 'good' if k.status == 'accepted' else 'bad' if k.status == 'rejected' else 'info' }}">{{ k.status }}</span>
+          {% if k.status == 'submitted' %}
+            <form method="post" action="{{ url_for('web.org_document_review', did=k.id, decision='accepted') }}">{{ csrf() }}<button class="btn sm" type="submit" title="Accept">{{ icon('check') }}</button></form>
+            <form method="post" action="{{ url_for('web.org_document_review', did=k.id, decision='rejected') }}" class="inline-reject">{{ csrf() }}<input name="note" type="text" placeholder="Reason" aria-label="Reason"><button class="btn sm ghost" type="submit" title="Reject">{{ icon('x') }}</button></form>
+          {% endif %}</span></li>
+      {% else %}<li class="muted">No documents were submitted.</li>{% endfor %}
+      </ul></section>
+    {% if alerts %}<section class="card"><div class="card-head"><h2>Open alerts</h2></div><ul class="list small">{% for a in alerts %}<li>{{ a.message }}</li>{% endfor %}</ul></section>{% endif %}
+  </div>
+</div>
+{% if not org.is_main %}
+<form class="card danger-zone" method="post" action="{{ url_for('web.organisation_delete', oid=org.id) }}" data-confirm="Delete {{ org.name }} and everything in it? This cannot be undone.">{{ csrf() }}
+  <div class="card-head"><div><h2>Delete organisation</h2><div class="sub">Removes the organisation, its users, documents and their files, templates, contacts and settings. The audit log keeps a record.</div></div></div>
+  <div class="card-body form-grid">
+    <div class="field"><label for="del-code">Type the code <strong>{{ org.code }}</strong> to confirm</label><input id="del-code" name="confirm_text" type="text" autocomplete="off" required></div>
+    <div class="field"><label>&nbsp;</label><button class="btn danger" type="submit">{{ icon('x') }}Delete organisation</button></div>
+    <p class="full small muted">Download any signed documents that must be kept before deleting.</p>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

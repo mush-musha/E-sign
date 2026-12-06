@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Bulk send{% endblock %}
+{% block subheading %}<div class="sub">Send the same document to many people from a spreadsheet – each person gets their own copy to sign</div>{% endblock %}
+{% block actions %}<a class="btn" href="{{ url_for('web.bulk_sample') }}" data-sample-link>{{ icon('download') }}Sample file</a>{% endblock %}
+{% block content %}
+<ol class="bulk-steps"><li class="active"><span>1</span>Document and list</li><li><span>2</span>Check the rows</li><li><span>3</span>Send and follow</li></ol>
+<form method="post" enctype="multipart/form-data" class="grid grid-main" id="sign-form">{{ csrf() }}
+  <section class="card">
+    <div class="card-head"><h2>What to send</h2>
+      <div class="segmented" role="radiogroup">
+        <label><input type="radio" name="source" value="upload" checked><span>A PDF</span></label>
+        <label><input type="radio" name="source" value="template"><span>A template</span></label>
+      </div></div>
+    <div class="card-body stack">
+      {% if is_super %}<div class="field"><label for="org">Send on behalf of</label><select id="org" name="org" required>{% for o in orgs %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
+      <div data-source="upload" class="field"><label for="pdf">PDF file</label><input id="pdf" type="file" name="pdf" accept="application/pdf">
+        <div class="hint">Everyone signs on a signature page added at the end.</div></div>
+      <div data-source="template" class="hidden field"><label for="template">Template</label><select id="template" name="template" data-bulk-template><option value="">Choose…</option>
+        {% for t in templates %}<option value="{{ t.id }}">{{ t.name }}{% if t.roles %} – roles: {{ t.roles|map(attribute='name')|join(', ') }}{% elif t.fields %} – fields: {{ t.fields|join(', ') }}{% endif %}</option>{% endfor %}</select>
+        <div class="hint">Templates with roles and placed fields: each row fills the roles. PDF form templates: columns with the field names fill the form.</div></div>
+      <div class="field"><label for="sheet">List of recipients</label><input id="sheet" name="sheet" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+        <div class="hint">Excel (.xlsx) or CSV, first row = column names. You choose which column is the name, e-mail and mobile in the next step. Up to 2,000 rows.</div></div>
+      <div class="form-grid">
+        <div class="field"><label for="name">Name of this bulk send</label><input id="name" name="name" type="text" placeholder="Employment contracts – January"></div>
+        <div class="field"><label for="title">Document name for each person</label><input id="title" name="title" type="text" placeholder="Contract – {name}"><div class="hint">{column} is replaced with the row's value</div></div>
+      </div>
+    </div>
+  </section>
+  <div class="grid">
+    {% include "web/_bulk_options.html" %}
+    <button class="btn primary block" type="submit">Continue – check the rows</button>
+  </div>
+</form>
+<section class="card">
+  <div class="card-head"><h2>Recent bulk sends</h2></div>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Name</th>{% if is_super %}<th>Organisation</th>{% endif %}<th>Created</th><th class="num">Rows</th><th class="num">Sent</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for b in history %}
+      <tr><td><a href="{{ url_for('web.bulk_detail', pid=b.public_id) }}">{{ b.name }}</a><div class="muted small">{{ b.file_name }}</div></td>
+        {% if is_super %}<td>{{ b.client.name }}</td>{% endif %}
+        <td class="small nowrap">{{ b.created_at|dt('%d %b %Y %H:%M') }}</td><td class="num">{{ b.total }}</td><td class="num">{{ b.sent }}{% if b.failed %} <span class="bad-text small">· {{ b.failed }} failed</span>{% endif %}</td>
+        <td><span class="pill {{ {'preview': 'info', 'sending': 'warn', 'done': 'good', 'cancelled': ''}[b.status] }}">{{ {'preview': 'Not sent yet', 'sending': 'Sending', 'done': 'Sent', 'cancelled': 'Stopped'}[b.status] }}</span></td></tr>
+    {% else %}<tr><td colspan="6" class="empty">No bulk sends yet.</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+{% endblock %}

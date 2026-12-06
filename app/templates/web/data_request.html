@@ -1,0 +1,66 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Erasure request{% endblock %}
+{% block subheading %}<div class="sub"><a href="{{ url_for('web.data_requests') }}">Personal data</a> › {{ req.name or req.email }}</div>{% endblock %}
+{% block settings_content %}
+<div class="grid grid-main">
+  <section class="card">
+    <div class="card-head"><h2>Request</h2>
+      <span class="pill {{ {'open': 'info', 'on_hold': 'warn', 'completed': 'good', 'rejected': 'bad'}.get(req.status, '') }}">{{ {'open': 'To do', 'on_hold': 'On hold', 'completed': 'Erased', 'rejected': 'Declined', 'cancelled': 'Cancelled'}[req.status] }}</span></div>
+    <div class="card-body">
+      <dl class="kv">
+        <dt>Person</dt><dd>{{ req.name or '—' }}<div>{{ req.email }}</div></dd>
+        <dt>About</dt><dd>{{ 'Their user account in ' if req.subject_type == 'user' else 'A recipient of documents from ' }}{{ req.client.name if req.client else 'the platform' }}</dd>
+        <dt>Received</dt><dd>{{ req.created_at|dt }}</dd>
+        {% if req.status == 'open' %}<dt>Erased automatically</dt><dd>{{ req.due_at|dt('%d %b %Y') }}</dd>{% endif %}
+        {% if req.reason %}<dt>Their reason</dt><dd>{{ req.reason }}</dd>{% endif %}
+        {% if req.admin_note %}<dt>Your answer</dt><dd>{{ req.admin_note }}</dd>{% endif %}
+        {% if req.handled_by %}<dt>Handled by</dt><dd>{{ req.handled_by.name }}</dd>{% endif %}
+        {% if req.completed_at %}<dt>Closed</dt><dd>{{ req.completed_at|dt }}</dd>{% endif %}
+      </dl>
+    </div>
+    {% if req.result %}
+    <div class="card-body"><h3>What was erased</h3>
+      <ul class="plain-list small">
+        <li>{{ req.result.recipients }} recipient entr(ies) and {{ req.result.fields }} filled-in value(s)</li>
+        <li>{{ req.result.signatories }} API signator(ies), {{ req.result.contacts }} contact(s)</li>
+        <li>{{ req.result.emails }} e-mail(s), {{ req.result.sms }} SMS</li>
+        {% if req.result.agreementsRecalled %}<li>{{ req.result.agreementsRecalled }} document(s) in progress recalled</li>{% endif %}
+        <li>{{ req.result.documentsDeleted }} document(s) deleted</li>
+        {% if req.result.account %}<li>User account closed</li>{% endif %}
+      </ul></div>
+    {% endif %}
+  </section>
+  {% if summary is not none %}
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>Data held</h2><a class="btn sm" href="{{ url_for('web.data_request_export', pid=req.public_id) }}">{{ icon('download') }}Download</a></div>
+      <div class="card-body"><dl class="kv">
+        <dt>Documents</dt><dd>{{ summary.documents }}{% if summary.inProgress %} · <strong>{{ summary.inProgress }} in progress</strong> (will be recalled){% endif %}</dd>
+        <dt>Contacts</dt><dd>{{ summary.contacts }}</dd><dt>E-mails</dt><dd>{{ summary.emails }}</dd>
+      </dl></div>
+    </section>
+    <form class="card" method="post" action="{{ url_for('web.data_request_action', pid=req.public_id, action='erase') }}" data-confirm="Erase this person's data now? This cannot be undone.">{{ csrf() }}
+      <div class="card-head"><h2>Erase now</h2></div>
+      <div class="card-body stack small">
+        <p>Names, e-mail addresses, phone numbers, IP addresses, signatures and filled-in values are replaced with placeholders.</p>
+        <label class="check"><input type="checkbox" name="delete_documents"> Also delete the finished documents they took part in</label>
+        <p class="muted">Leave this unticked to keep signed contracts you must keep by law. The signed PDFs are kept as they are: changing them would break the signature.</p>
+        <button class="btn danger" type="submit">{{ icon('x') }}Erase now</button>
+      </div>
+    </form>
+    <form class="card" method="post" action="{{ url_for('web.data_request_action', pid=req.public_id, action='hold') }}">{{ csrf() }}
+      <div class="card-head"><h2>Hold or decline</h2></div>
+      <div class="card-body stack">
+        <div class="field"><label for="note">Reason – sent to the person</label><textarea id="note" name="note" class="plain" required placeholder="Example: the loan contract must be kept for 10 years after it ends (banking law)."></textarea></div>
+        <div class="row-actions">
+          <button class="btn" type="submit">Put on hold</button>
+          <button class="btn ghost" type="submit" formaction="{{ url_for('web.data_request_action', pid=req.public_id, action='reject') }}">Decline</button>
+          {% if req.status == 'on_hold' %}<button class="btn ghost" type="submit" formnovalidate formaction="{{ url_for('web.data_request_action', pid=req.public_id, action='reopen') }}">Reopen</button>{% endif %}
+        </div>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

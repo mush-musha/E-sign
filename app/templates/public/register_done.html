@@ -1,0 +1,7 @@
+{% extends "public/base_public.html" %}
+{% from "partials/_ui.html" import icon with context %}
+{% block title %}Registration received{% endblock %}
+{% block content %}
+<section class="card"><div class="card-body"><div class="verdict good"><div class="icon">{{ icon('check') }}</div>
+  <div><h1>Thank you, {{ org.name }}</h1><p class="muted">Your registration is awaiting approval by the platform administrator. You'll receive an e-mail at {{ org.contact_email }} as soon as your account is active.</p></div></div></div></section>
+{% endblock %}

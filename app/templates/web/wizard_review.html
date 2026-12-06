@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf, stepper with context %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block subheading %}<div class="sub">{{ 'Check your document, then sign it.' if self_sign else 'Check everything, then send.' }}</div>{% endblock %}
+{% block content %}
+{{ stepper(steps, step) }}
+{% for p in problems %}<div class="flash error">{{ p }} <a href="{{ url_for('web.draft_step', public_id=d.public_id, step='fields') }}">Place fields</a></div>{% endfor %}
+<form method="post" class="grid grid-main" id="review-form">{{ csrf() }}
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>Document</h2><a class="btn sm ghost" href="{{ url_for('web.draft_step', public_id=d.public_id, step='fields') }}">Edit fields</a></div>
+      <div class="card-body review-doc">
+        <img class="review-thumb" src="{{ url_for('web.draft_page', public_id=d.public_id, n=1) }}" alt="First page">
+        <div class="stack">
+          <strong>{{ d.title }}</strong>
+          <span class="muted small">{{ d.page_count }} page{{ 's' if d.page_count != 1 }} · {{ d.fields|length }} field{{ 's' if d.fields|length != 1 }}{% if d.template %} · template {{ d.template.name }}{% endif %}{% if d.folder %} · folder {{ d.folder.name }}{% endif %}</span>
+          <div class="field"><label for="title-ro">Name</label><input id="title-ro" type="text" value="{{ d.title }}" disabled></div>
+        </div>
+      </div>
+    </section>
+    {% if not self_sign %}
+    <section class="card">
+      <div class="card-head"><div><h2>Recipients</h2><div class="sub">{{ 'Sign in order' if d.routing != 'parallel' else 'All at once' }}</div></div><a class="btn sm ghost" href="{{ url_for('web.draft_step', public_id=d.public_id, step='recipients') }}">Edit</a></div>
+      <ol class="flow">
+        {% for r in d.recipients %}
+        <li><span class="avatar">{{ (r.name or '?')[:1]|upper }}</span>
+          <span><strong>{{ r.name or '—' }}</strong>{% if r.role_name %} <span class="tag">{{ r.role_name }}</span>{% endif %}<div class="muted small">{{ r.email or 'no e-mail yet' }}</div></span>
+          <span class="muted small">{{ {'signer': 'Signs', 'approver': 'Approves', 'cc': 'Gets a copy'}[r.role] }}{% if counts.get(r.id) %} · {{ counts[r.id]|length }} field{{ 's' if counts[r.id]|length != 1 }}{% endif %}{% if r.auth_method != 'none' %} · {{ 'e-mail code' if r.auth_method == 'email_otp' else 'access code' }}{% endif %}</span></li>
+        {% endfor %}
+      </ol>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Message</h2></div>
+      <div class="card-body"><textarea name="message" class="plain" placeholder="Please review and sign.">{{ d.message or '' }}</textarea></div>
+    </section>
+    {% endif %}
+  </div>
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>Settings</h2></div>
+      <div class="card-body stack">
+        {% if not self_sign %}
+        <div class="form-grid">
+          <div class="field"><label for="expires_days">Expires after (days)</label><input id="expires_days" name="expires_days" type="number" min="1" max="365" value="{{ config.AGREEMENT_DEFAULT_EXPIRY_DAYS }}"></div>
+          <div class="field"><label for="reminder_days">Remind every (days)</label><input id="reminder_days" name="reminder_days" type="number" min="1" max="30" value="2"></div>
+        </div>
+        {% else %}<input type="hidden" name="expires_days" value="1">{% endif %}
+        {% set pl = (d.options or {}).get('pdf_language') or d.client.language or 'en' %}
+        <div class="field"><label for="pdf_language">Language of the signature page and certificate</label><select id="pdf_language" name="pdf_language">
+          {% for code, label in languages.items() %}<option value="{{ code }}" {{ 'selected' if pl == code }}>{{ label }}</option>{% endfor %}</select></div>
+        <label class="check"><input type="checkbox" name="initials"> Initials of signers on every page</label>
+        <label class="check"><input type="checkbox" name="deposit"> Deposit the completed document to the default archive</label>
+        {% if drive %}<label class="check"><input type="checkbox" name="save_to_drive" {{ 'checked' if drive.auto_save }}> Save the signed document to Google Drive{% if drive.folder_name %} ({{ drive.folder_name }}){% endif %}</label>{% endif %}
+      </div>
+    </section>
+    {% if not self_sign %}
+    <section class="card">
+      <div class="card-head"><h2>When</h2>
+        <div class="segmented" role="radiogroup">
+          <label><input type="radio" name="when" value="now" checked><span>Send now</span></label>
+          <label><input type="radio" name="when" value="later"><span>Schedule</span></label>
+        </div></div>
+      <div class="card-body hidden" data-when="later">
+        <div class="field"><label for="send_at">Send on (your local time)</label><input id="send_at" name="send_at" type="datetime-local"></div>
+        <input type="hidden" name="tz_offset" id="tz_offset" value="0">
+      </div>
+    </section>
+    {% endif %}
+    <button class="btn primary block" type="submit" id="send-button" {{ 'disabled' if problems }}>{{ icon('send') if not self_sign else icon('sign') }}<span>{{ 'Sign now' if self_sign else 'Send for signature' }}</span></button>
+    <a class="btn ghost block" href="{{ url_for('web.documents', tab='drafts') }}">Save as draft &amp; close</a>
+  </div>
+</form>
+{% endblock %}

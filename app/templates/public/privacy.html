@@ -1,0 +1,29 @@
+{% extends "public/base_public.html" %}
+{% block title %}Your personal data{% endblock %}
+{% block brand_sub %}Your personal data{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head"><div><h2>Your personal data</h2><div class="sub">See, download or erase what organisations hold about you on this platform</div></div></div>
+  <div class="card-body stack">
+    {% if pending %}
+      <p>Enter the 6-digit code we sent to <strong>{{ pending.email }}</strong>.</p>
+      <form method="post" class="filters">{{ csrf() }}<input type="hidden" name="action" value="verify">
+        <div class="field grow"><label for="code">Code from the e-mail</label><input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus></div>
+        <button class="btn primary" type="submit">Continue</button>
+      </form>
+      <form method="post">{{ csrf() }}<input type="hidden" name="action" value="restart"><button class="btn ghost sm" type="submit">Use another address</button></form>
+    {% else %}
+      <p>If you received a document to sign, approve or keep through this platform, you can:</p>
+      <ul class="plain-list">
+        <li>{{ icon('download') }} download a copy of your personal data and of the documents you signed;</li>
+        <li>{{ icon('x') }} ask each organisation to erase your personal data.</li>
+      </ul>
+      <form method="post" class="filters">{{ csrf() }}<input type="hidden" name="action" value="send">
+        <div class="field grow"><label for="email">Your e-mail address</label><input id="email" name="email" type="email" autocomplete="email" required></div>
+        <button class="btn primary" type="submit">{{ icon('mail') }}Send me a code</button>
+      </form>
+      <p class="muted small">We send a code to check that the address is yours. Use the address the documents were sent to.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}{{ t.name }}{% endblock %}
+{% block subheading %}<div class="sub">Template · {{ t.page_count }} page{{ 's' if t.page_count != 1 }} · {{ nfields }} field{{ 's' if nfields != 1 }} placed</div>{% endblock %}
+{% block actions %}<a class="btn" href="{{ url_for('web.send', template=t.id) }}">{{ icon('send') }}Use this template</a>{% endblock %}
+{% block content %}
+<form method="post" class="grid grid-main">{{ csrf() }}
+  <section class="card">
+    <div class="card-head"><div><h2>Roles</h2><div class="sub">Who signs this kind of document. You'll enter the actual people each time you use the template.</div></div></div>
+    <div class="card-body">
+      <div id="roles">
+        {% for r in roles %}
+        <div class="role-row">
+          <div class="num-badge">{{ loop.index }}</div>
+          <input type="hidden" name="role_key" value="{{ r.key }}">
+          <div class="field"><label>Role name</label><input name="role_name" type="text" value="{{ r.name }}" placeholder="e.g. Employee, HR manager" required></div>
+          <div class="field"><label>Action</label><select name="role_kind">
+            <option value="signer" {{ 'selected' if r.role == 'signer' }}>Needs to sign</option>
+            <option value="approver" {{ 'selected' if r.role == 'approver' }}>Approver</option>
+            <option value="cc" {{ 'selected' if r.role == 'cc' }}>Receives a copy</option></select></div>
+          <button class="btn sm ghost" type="button" data-remove-role title="Remove">{{ icon('x') }}</button>
+        </div>
+        {% endfor %}
+      </div>
+      <template id="role-template">
+        <div class="role-row"><div class="num-badge">+</div><input type="hidden" name="role_key" value="">
+          <div class="field"><label>Role name</label><input name="role_name" type="text" placeholder="e.g. Employee, HR manager" required></div>
+          <div class="field"><label>Action</label><select name="role_kind"><option value="signer">Needs to sign</option><option value="approver">Approver</option><option value="cc">Receives a copy</option></select></div>
+          <button class="btn sm ghost" type="button" data-remove-role title="Remove">{{ icon('x') }}</button></div>
+      </template>
+      <button class="btn sm" type="button" id="add-role">{{ icon('plus') }}Add role</button>
+    </div>
+  </section>
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>Details</h2></div>
+      <div class="card-body stack">
+        <div class="field"><label for="name">Template name</label><input id="name" name="name" type="text" value="{{ t.name }}"></div>
+        <div class="segmented full-width" role="radiogroup">
+          <label><input type="radio" name="routing" value="sequential" {{ 'checked' if t.routing != 'parallel' }}><span>Sign in order</span></label>
+          <label><input type="radio" name="routing" value="parallel" {{ 'checked' if t.routing == 'parallel' }}><span>All at once</span></label>
+        </div>
+        <div class="field"><label for="message">Default message</label><textarea id="message" name="message" class="plain" placeholder="Please review and sign.">{{ t.message or '' }}</textarea></div>
+      </div>
+    </section>
+    <button class="btn primary block" type="submit" name="go" value="fields">Save and place fields {{ icon('send') }}</button>
+    <button class="btn block" type="submit" name="go" value="done">Save</button>
+  </div>
+</form>
+{% endblock %}

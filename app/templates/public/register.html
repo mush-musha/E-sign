@@ -1,0 +1,40 @@
+{% extends "public/base_public.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Register your organisation{% endblock %}
+{% block wrap %}wide{% endblock %}
+{% block brand_sub %}Electronic signature platform{% endblock %}
+{% block content %}
+{% if closed %}
+<section class="card"><div class="card-body"><h1>Registration is closed</h1><p class="muted">New organisations are registered by the platform administrator. Contact CATICS to open an account.</p><a class="btn" href="{{ url_for('web.login') }}">Sign in</a></div></section>
+{% else %}
+<section class="card">
+  <div class="card-head"><div><h2>Register your organisation</h2><div class="sub">{{ 'Your account will be active once the platform administrator approves it.' if mode == 'approval' else 'Your account is active immediately.' }}</div></div></div>
+  <form class="card-body stack" method="post" enctype="multipart/form-data">{{ csrf() }}
+    <h3>Organisation</h3>
+    <div class="register-grid">
+      <div class="field"><label for="org_name">Organisation name</label><input id="org_name" name="org_name" type="text" required value="{{ form.get('org_name', '') }}"></div>
+      <div class="field"><label for="sector">Sector</label><input id="sector" name="sector" type="text" value="{{ form.get('sector', '') }}" placeholder="Insurance, bank, telecom…"></div>
+      <div class="field"><label for="country">Country</label><input id="country" name="country" type="text" value="{{ form.get('country', '') }}"></div>
+      <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="text" value="{{ form.get('phone', '') }}"></div>
+    </div>
+    <h3>Administrator account</h3>
+    <div class="register-grid">
+      <div class="field"><label for="admin_name">Your full name</label><input id="admin_name" name="admin_name" type="text" required value="{{ form.get('admin_name', '') }}"></div>
+      <div class="field"><label for="email">Work e-mail</label><input id="email" name="email" type="email" required value="{{ form.get('email', '') }}"></div>
+      <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" minlength="10" required autocomplete="new-password"><div class="hint">At least 10 characters</div></div>
+      <div class="field"><label for="password2">Repeat password</label><input id="password2" name="password2" type="password" minlength="10" required autocomplete="new-password"></div>
+    </div>
+    <h3>Verification documents</h3>
+    <p class="muted small">{{ 'Required for review: at least the business registration certificate.' if require_docs else 'Optional, but they speed up the review of your organisation.' }} PDF, PNG or JPEG, 10 MB max each.</p>
+    <div class="register-grid">
+      <div class="field"><label for="doc_registration">Business registration certificate{% if require_docs %} *{% endif %}</label><input id="doc_registration" name="doc_registration" type="file" accept="application/pdf,image/png,image/jpeg" {{ 'required' if require_docs }}></div>
+      <div class="field"><label for="doc_id">ID of the legal representative</label><input id="doc_id" name="doc_id" type="file" accept="application/pdf,image/png,image/jpeg"></div>
+      <div class="field"><label for="doc_tax">Tax identification</label><input id="doc_tax" name="doc_tax" type="file" accept="application/pdf,image/png,image/jpeg"></div>
+    </div>
+    <label class="check"><input type="checkbox" name="terms" required> I accept the terms of service and the processing of my data to operate the account.</label>
+    <button class="btn primary" type="submit">Create account</button>
+    <p class="small muted">Already registered? <a href="{{ url_for('web.login') }}">Sign in</a></p>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

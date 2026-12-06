@@ -1,0 +1,46 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon with context %}
+{% block title %}System health{% endblock %}
+{% block subheading %}<div class="sub">Is the platform running well and ready for real clients? Green is ready, amber needs attention, red must be fixed before going live.</div>{% endblock %}
+{% block actions %}<a class="btn" href="{{ url_for('web.system_health') }}">{{ icon('refresh') }}Check again</a>{% endblock %}
+{% block settings_content %}
+<div class="kpis">
+  <div class="kpi"><div class="label">Ready</div><div class="value good-text">{{ summary.ok }}</div></div>
+  <div class="kpi"><div class="label">Needs attention</div><div class="value warn-text">{{ summary.warn }}</div></div>
+  <div class="kpi"><div class="label">Must fix</div><div class="value bad-text">{{ summary.bad }}</div></div>
+</div>
+<div class="grid grid-main">
+  <div class="grid">
+    {% for group, items in groups.items() %}
+    <section class="card">
+      <div class="card-head"><h2>{{ group }}</h2></div>
+      <ul class="health-list">
+        {% for i in items %}
+        <li class="h-{{ i.status }}">
+          <span class="status-dot {{ {'ok': 'good', 'warn': 'warn', 'bad': 'bad', 'info': ''}[i.status] }}"></span>
+          <div><strong>{{ i.name }}</strong><div class="muted small">{{ i.detail }}</div>{% if i.fix %}<div class="small fix">→ {{ i.fix }}</div>{% endif %}</div>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </div>
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>Latest backups</h2><span class="muted small">{{ backups.dir }}</span></div>
+      <ul class="list small">
+        {% for f in backups.files[:8] %}<li><span class="mono">{{ f.name }}</span><span class="muted">{{ f.size|filesize }} · {{ f.at|dt('%d %b, %H:%M') }}</span></li>
+        {% else %}<li class="muted">{{ 'No backups yet.' if backups.readable else 'Backup folder not mounted.' }}</li>{% endfor %}
+      </ul>
+      <div class="card-body small muted">Restore: <code>bash scripts/restore.sh backups/db-…sql.gz backups/documents-…tar.gz</code> (see DEPLOY.md)</div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Going live</h2></div>
+      <div class="card-body small stack">
+        <p>DEPLOY.md in the project explains each step: server, domain and HTTPS, <code>.env</code>, backups, real signing certificate, e-mail and SMS.</p>
+        <p class="muted">Re-run this page after each change.</p>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

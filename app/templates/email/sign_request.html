@@ -1,0 +1,9 @@
+{% extends "email/_layout.html" %}{% block body %}
+<h1 style="font-size:20px;margin:0 0 12px">{{ 'Please review and approve' if role == 'approver' else 'Please sign' }}: {{ title }}</h1>
+<p>Hello {{ to_name }},</p>
+<p>{{ sender_name }} from {{ org_name }} has sent you <strong>{{ title }}</strong> to {{ 'approve' if role == 'approver' else 'sign' }}{% if expires_at %} before {{ expires_at.strftime('%d %b %Y') }}{% endif %}.</p>
+{% if message %}<p style="background:#f1f3f6;border-radius:8px;padding:12px 14px;margin:16px 0">{{ message }}</p>{% endif %}
+{% if reminder %}<p style="color:#b45309"><strong>Reminder:</strong> this document is still waiting for you.</p>{% endif %}
+{% with url=url, label=('Review and approve' if role == 'approver' else 'Review and sign') %}{% include "email/_button.html" %}{% endwith %}
+{% if access_code_hint %}<p style="font-size:13px;color:#64748b">You will need the access code the sender gave you.</p>{% endif %}
+{% endblock %}

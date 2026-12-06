@@ -1,0 +1,6 @@
+{% extends "email/_layout.html" %}{% block body %}
+<h1 style="font-size:20px;margin:0 0 12px">{{ heading }}</h1>
+<p>Hello {{ to_name }},</p>
+{% for p in paragraphs %}<p>{{ p }}</p>{% endfor %}
+{% if url %}{% with url=url, label=button or 'Open' %}{% include "email/_button.html" %}{% endwith %}{% endif %}
+{% endblock %}

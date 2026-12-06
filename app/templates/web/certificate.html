@@ -1,0 +1,69 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import csrf, meter, icon with context %}
+{% block title %}{{ 'Signing certificate' if is_super else 'Certificate & quota' }}{% endblock %}
+{% block subheading %}<div class="sub">The qualified certificate used for every signature, and its purchased volume</div>{% endblock %}
+{% block actions %}
+  {% if is_super %}
+  <form class="inline" method="post">{{ csrf() }}<input type="hidden" name="action" value="sync"><button class="btn" type="submit">{{ icon('refresh') }}Reload from key store</button></form>
+  {% endif %}
+{% endblock %}
+{% block settings_content %}
+{% if org %}
+<section class="card"><div class="card-head"><div><h2>{{ org.name }} – signature quota</h2><div class="sub">Each completed document uses one signature</div></div></div>
+  <div class="card-body">{% if org.signature_quota %}<div class="big-stat"><span class="v">{{ org.quota_remaining|num }}</span><span class="of">of {{ org.signature_quota|num }} left</span></div>{{ meter(org.signatures_used, org.signature_quota) }}
+  {% else %}<div class="big-stat"><span class="v">{{ org.signatures_used|num }}</span><span class="of">used · no limit</span></div>{% endif %}</div></section>
+{% endif %}
+{% if not cert %}
+  <div class="callout warn">No signing certificate is configured. Run <code>flask pki-dev</code> (development) or mount your PKCS#12/HSM configuration, then reload.</div>
+{% else %}
+{% set vs = cert.validity_status %}
+<div class="kpis">
+  <div class="kpi accent"><div class="label">Signatures remaining</div><div class="value">{{ cert.volume_remaining|num }}</div><div class="note">of {{ cert.volume_total|num }} purchased</div></div>
+  <div class="kpi"><div class="label">Signatures used</div><div class="value">{{ cert.volume_used|num }}</div><div class="note">{{ '%.1f'|format(cert.volume_used * 100 / cert.volume_total if cert.volume_total else 0) }}% of volume</div></div>
+  <div class="kpi"><div class="label">Documents signed</div><div class="value">{{ cert.documents_signed|num }}</div><div class="note">with this certificate</div></div>
+  <div class="kpi"><div class="label">Validity</div><div class="value">{{ cert.days_to_expiry }} d</div><div class="note">until {{ cert.valid_to|dt('%d %b %Y') }}</div></div>
+  <div class="kpi"><div class="label">Status</div><div class="value"><span class="pill {{ 'good' if vs == 'valid' else 'bad' }}">{{ vs|replace('_', ' ')|capitalize }}</span></div><div class="note">checked now</div></div>
+</div>
+
+<div class="grid grid-main">
+  <section class="card">
+    <div class="card-head"><h2>Certificate details</h2></div>
+    <div class="card-body">
+      {{ meter(cert.volume_used, cert.volume_total) }}
+      <p></p>
+      <dl class="kv">
+        <dt>Serial number</dt><dd class="mono">{{ cert.serial_number }}</dd>
+        <dt>Subject</dt><dd>{{ cert.subject }}</dd>
+        <dt>Issuer</dt><dd>{{ cert.issuer }}</dd>
+        <dt>Valid from</dt><dd>{{ cert.valid_from|dt }}</dd>
+        <dt>Valid to</dt><dd>{{ cert.valid_to|dt }}</dd>
+        <dt>SHA-256 fingerprint</dt><dd class="mono">{{ cert.fingerprint }}</dd>
+      </dl>
+    </div>
+  </section>
+  {% if is_super %}
+  <section class="card">
+    <div class="card-head"><div><h2>Add signature volume</h2><div class="sub">After purchasing more signatures from the trust service provider</div></div></div>
+    <form class="card-body" method="post">{{ csrf() }}<input type="hidden" name="action" value="volume">
+      <div class="field"><label for="add">Signatures to add</label><input id="add" name="add" type="number" min="1" step="1" required placeholder="5000"></div>
+      <p></p><button class="btn primary" type="submit">{{ icon('plus') }}Add volume</button>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if is_super %}<section class="card">
+  <div class="card-head"><h2>Certificate history</h2></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Serial</th><th>Valid to</th><th class="num">Used / total</th><th class="num">Documents</th><th>State</th></tr></thead>
+    <tbody>
+    {% for c in history %}
+      <tr><td class="mono">{{ c.serial_number }}</td><td>{{ c.valid_to|dt('%d %b %Y') }}</td>
+          <td class="num">{{ c.volume_used|num }} / {{ c.volume_total|num }}</td><td class="num">{{ c.documents_signed|num }}</td>
+          <td><span class="pill {{ 'good' if c.is_current else '' }}">{{ 'Current' if c.is_current else 'Previous' }}</span></td></tr>
+    {% else %}<tr><td colspan="5" class="table-empty">No certificate registered.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>{% endif %}
+{% endblock %}

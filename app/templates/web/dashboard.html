@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import meter, icon with context %}
+{% block title %}{{ 'Platform analytics' if is_super and not org else 'Analytics' }}{% endblock %}
+{% block subheading %}<div class="sub" id="bi-subtitle">{{ org.name ~ ' · ' if org }}{{ f.start.strftime('%d %b %Y') }} – {{ f.end.strftime('%d %b %Y') }}</div>{% endblock %}
+{% block actions %}
+  <label class="check small"><input type="checkbox" id="bi-live"> Live (60 s)</label>
+  <a class="btn" id="bi-export" href="{{ url_for('web.dashboard_export', **request.args) }}">{{ icon('download') }}Export CSV</a>
+{% endblock %}
+{% block content %}
+<form class="card card-body filters" id="bi-filters" data-documents-url="{{ url_for('web.documents') }}" data-data-url="{{ url_for('web.bi_data') }}" data-export-url="{{ url_for('web.dashboard_export') }}">
+  <div class="field fixed"><span class="label">Period</span>
+    <div class="segmented" id="bi-presets">
+      <label><input type="radio" name="preset" value="7"><span>7 days</span></label>
+      <label><input type="radio" name="preset" value="30" checked><span>30 days</span></label>
+      <label><input type="radio" name="preset" value="90"><span>90 days</span></label>
+      <label><input type="radio" name="preset" value="365"><span>12 months</span></label>
+      <label><input type="radio" name="preset" value="custom"><span>Custom</span></label>
+    </div></div>
+  <div class="field"><label for="from">From</label><input id="from" type="date" name="from" value="{{ f.start }}"></div>
+  <div class="field"><label for="to">To</label><input id="to" type="date" name="to" value="{{ f.end }}"></div>
+  <div class="field fixed"><span class="label">Group by</span>
+    <div class="segmented">
+      <label><input type="radio" name="granularity" value="day" checked><span>Day</span></label>
+      <label><input type="radio" name="granularity" value="week"><span>Week</span></label>
+      <label><input type="radio" name="granularity" value="month"><span>Month</span></label>
+    </div></div>
+  {% if is_super %}
+  <div class="field"><label for="org">Organisation</label>
+    <select id="org" name="org"><option value="">All organisations</option>
+      {% for o in orgs %}<option value="{{ o.id }}" {{ 'selected' if org and org.id == o.id }}>{{ o.name }}</option>{% endfor %}</select></div>
+  {% endif %}
+  <div class="field"><label for="channel">Channel</label>
+    <select id="channel" name="channel"><option value="">All channels</option>
+      {% for c in channels %}<option value="{{ c }}" {{ 'selected' if f.channel == c }}>{{ c|capitalize }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="template">Template</label>
+    <select id="template" name="template"><option value="">All templates</option>
+      {% for t in templates %}<option value="{{ t.id }}">{{ t.name }} v{{ t.version }}</option>{% endfor %}</select></div>
+  <div class="field narrow"><label for="segment">Segment</label><input id="segment" type="text" name="segment" value="{{ segment }}"></div>
+</form>
+
+<div class="chips hidden" id="bi-chips"></div>
+
+<div class="kpis" id="bi-kpis">
+  <button type="button" class="kpi kpi-link" data-drill-status=""><span class="label">Received</span><span class="value" data-kpi="received">–</span><span class="note">documents in the period</span></button>
+  <button type="button" class="kpi kpi-link accent" data-drill-status="signed"><span class="label">Signed</span><span class="value" data-kpi="signed">–</span><span class="note"><span data-kpi="signedRate">–</span>% of received</span></button>
+  <button type="button" class="kpi kpi-link" data-drill-status="out_for_signature"><span class="label">In progress</span><span class="value" data-kpi="open">–</span><span class="note">out for signature / awaiting</span></button>
+  <button type="button" class="kpi kpi-link" data-drill-status="declined"><span class="label">Declined, expired, cancelled</span><span class="value" data-kpi="declined">–</span><span class="note"><span data-kpi="failed">–</span> technical failures</span></button>
+  <div class="kpi"><span class="label">Median time to sign</span><span class="value" data-kpi="medianHoursToSign">–</span><span class="note">hours</span></div>
+</div>
+
+<div class="grid grid-main">
+  <section class="card">
+    <div class="card-head"><div><h2>Activity over time</h2><div class="sub">Click a bar to open those documents · click the legend to hide a series</div></div></div>
+    <div class="card-body chart-box tall"><canvas id="chart-trend" aria-label="Documents over time"></canvas></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2><span data-seg-name>{{ segment }}</span> customers who signed</h2><div class="sub">Customers sent at least one contract</div></div></div>
+    <div class="card-body">
+      <div class="big-stat"><span class="v"><span data-kpi="segmentRate">–</span>%</span><span class="of"><span data-kpi="segmentSigned">–</span> of <span data-kpi="segmentCustomers">–</span> customers</span></div>
+      <div class="chart-box"><canvas id="chart-segment" aria-label="Segment signing rate by channel"></canvas></div>
+      <p class="muted small">% = customers with ≥ 1 signed contract ÷ customers sent a contract. Click a channel to filter.</p>
+    </div>
+  </section>
+</div>
+
+<div class="grid grid-3">
+  <section class="card"><div class="card-head"><div><h2>Conversion funnel</h2><div class="sub">Received → opened → signed → deposited</div></div></div>
+    <div class="card-body chart-box"><canvas id="chart-funnel" aria-label="Funnel"></canvas></div></section>
+  <section class="card"><div class="card-head"><div><h2>By channel</h2><div class="sub">Click a bar to filter everything</div></div></div>
+    <div class="card-body chart-box"><canvas id="chart-channels" aria-label="Signed by channel"></canvas></div></section>
+  <section class="card"><div class="card-head"><div><h2>Time to sign</h2><div class="sub">From request to signature</div></div></div>
+    <div class="card-body chart-box"><canvas id="chart-time" aria-label="Time to sign"></canvas></div></section>
+</div>
+
+<div class="grid grid-3">
+  <section class="card"><div class="card-head"><h2>Status breakdown</h2></div>
+    <div class="card-body chart-box"><canvas id="chart-status" aria-label="Status breakdown"></canvas></div></section>
+  <section class="card"><div class="card-head"><h2>Top templates</h2></div>
+    <div class="card-body chart-box"><canvas id="chart-templates" aria-label="Top templates"></canvas></div></section>
+  <section class="card">
+    <div class="card-head"><h2>Signing certificate</h2><a class="small" href="{{ url_for('web.certificate') }}">Details</a></div>
+    <div class="card-body">
+      {% if org and org.signature_quota %}
+        <div class="big-stat"><span class="v">{{ org.quota_remaining|num }}</span><span class="of">of {{ org.signature_quota|num }} organisation signatures left</span></div>
+        {{ meter(org.signatures_used, org.signature_quota) }}
+      {% elif cert %}
+        <div class="big-stat"><span class="v">{{ cert.volume_remaining|num }}</span><span class="of">platform signatures left</span></div>
+        {{ meter(cert.volume_used, cert.volume_total) }}
+        <p class="muted small">Expires {{ cert.valid_to|dt('%d %b %Y') }} ({{ cert.days_to_expiry }} days)</p>
+      {% endif %}
+      <hr>
+      <h3>Open alerts</h3>
+      {% for a in alerts %}<p class="small">{{ a.message }}</p>{% else %}<p class="muted small">Nothing needs attention.</p>{% endfor %}
+    </div>
+  </section>
+</div>
+
+{% if is_super %}
+<section class="card" id="bi-orgs-card">
+  <div class="card-head"><div><h2>Organisations</h2><div class="sub">Click a row to focus the dashboard on one organisation</div></div><a class="small" href="{{ url_for('web.organisations') }}">Manage organisations</a></div>
+  <div class="grid grid-half flush-grid">
+    <div class="card-body chart-box tall"><canvas id="chart-orgs" aria-label="Documents by organisation"></canvas></div>
+    <div class="table-wrap"><table class="small" id="bi-orgs-table">
+      <thead><tr><th>Organisation</th><th class="num">Received</th><th class="num">Signed</th><th class="num">Rate</th><th class="num">Open</th><th class="num">Failed</th><th class="num">Quota used</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </div>
+</section>
+{% endif %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/bi.js') }}" defer></script>
+{% endblock %}

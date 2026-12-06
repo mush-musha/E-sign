@@ -1,0 +1,59 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf, meter with context %}
+{% block title %}{{ org.name }} – settings{% endblock %}
+{% block subheading %}<div class="sub">Profile, security, verification documents and signature quota</div>{% endblock %}
+{% block settings_content %}
+{% set oq = {'org': org.id} if is_super else {} %}
+<div class="grid grid-main">
+  <div class="grid">
+    <form class="card" method="post" action="{{ url_for('web.org_settings', **oq) }}">{{ csrf() }}<input type="hidden" name="action" value="profile">
+      <div class="card-head"><h2>Profile</h2></div>
+      <div class="card-body form-grid">
+        <div class="field"><label for="name">Organisation name</label><input id="name" name="name" type="text" value="{{ org.name }}" required></div>
+        <div class="field"><label for="sector">Sector</label><input id="sector" name="sector" type="text" value="{{ org.sector or '' }}"></div>
+        <div class="field"><label for="contact_name">Contact name</label><input id="contact_name" name="contact_name" type="text" value="{{ org.contact_name or '' }}"></div>
+        <div class="field"><label for="contact_email">Contact e-mail</label><input id="contact_email" name="contact_email" type="email" value="{{ org.contact_email or '' }}"><div class="hint">Receives notices for API-created agreements</div></div>
+        <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="text" value="{{ org.phone or '' }}"></div>
+        <div class="field"><label for="country">Country</label><input id="country" name="country" type="text" value="{{ org.country or '' }}"></div>
+      </div>
+      <div class="card-body"><button class="btn primary" type="submit">Save profile</button></div>
+    </form>
+
+    <section class="card">
+      <div class="card-head"><div><h2>Verification documents</h2><div class="sub">Reviewed by the platform administrator</div></div></div>
+      <ul class="list small">
+        {% for d in docs %}
+        <li><span><a href="{{ url_for('web.org_document_file', did=d.id) }}" target="_blank" rel="noopener">{{ d.filename }}</a><div class="muted">{{ d.kind_label }} · {{ d.size_bytes|filesize }} · {{ d.uploaded_at|dt('%d %b %Y') }}{% if d.review_note %} · “{{ d.review_note }}”{% endif %}</div></span>
+          <span class="pill {{ 'good' if d.status == 'accepted' else 'bad' if d.status == 'rejected' else 'info' }}">{{ d.status }}</span></li>
+        {% else %}<li class="muted">No documents uploaded.</li>{% endfor %}
+      </ul>
+      <form class="card-body inline-form" method="post" action="{{ url_for('web.org_document_upload', **oq) }}" enctype="multipart/form-data">{{ csrf() }}
+        <div class="field"><label for="kind">Type</label><select id="kind" name="kind">{% for k, label in kinds.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="file">File (PDF, PNG, JPEG)</label><input id="file" name="file" type="file" accept="application/pdf,image/png,image/jpeg" required></div>
+        <button class="btn" type="submit">Upload</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="grid">
+    <form class="card" method="post" action="{{ url_for('web.org_settings', **oq) }}">{{ csrf() }}<input type="hidden" name="action" value="security">
+      <div class="card-head"><h2>Security</h2></div>
+      <div class="card-body stack">
+        <label class="check"><input type="checkbox" name="require_2fa" {{ 'checked' if org.require_2fa }}> <span><strong>Require two-step verification</strong> for every user of {{ org.name }}</span></label>
+        <p class="muted small">{{ with_2fa }} of {{ users_total }} active users use two-step verification. Users without it are asked to set it up at their next sign-in.</p>
+        <button class="btn" type="submit">Save</button>
+      </div>
+    </form>
+    <section class="card"><div class="card-head"><h2>Signature quota</h2></div><div class="card-body">
+      {% if org.signature_quota %}<div class="big-stat"><span class="v">{{ org.quota_remaining|num }}</span><span class="of">of {{ org.signature_quota|num }} left</span></div>{{ meter(org.signatures_used, org.signature_quota) }}
+      {% else %}<div class="big-stat"><span class="v">∞</span><span class="of">no limit set</span></div>{% endif %}
+      <p class="muted small">{{ org.signatures_used|num }} used in total · {{ signed_30|num }} documents signed in the last 30 days. Contact the platform administrator to change the quota.</p>
+    </div></section>
+    <section class="card"><div class="card-head"><h2>Connect other systems</h2></div>
+      <div class="card-body stack small">
+        <p class="muted">API keys, OAuth client credentials and webhooks are in one place.</p>
+        <a class="btn" href="{{ url_for('web.api_settings', **oq) }}">{{ icon('code') }}API &amp; webhooks</a>
+      </div></section>
+  </div>
+</div>
+{% endblock %}

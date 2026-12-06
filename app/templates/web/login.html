@@ -1,0 +1,35 @@
+{% from "partials/_brand.html" import platform_brand, favicon, lang_switch with context %}
+{% from "partials/_ui.html" import icon, csrf with context %}<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · {{ platform.name }}</title>
+  {{ favicon() }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body data-i18n='{{ js_i18n|tojson }}'>
+<div class="auth">
+  <div class="card auth-card">
+    <div class="card-body">
+      <div class="auth-top">{{ platform_brand() }}{{ lang_switch() }}</div>
+      <h2>Sign in to the console</h2>
+      <p class="muted small">Administrators, analysts and auditors.</p>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+      {% endwith %}
+      <form method="post">
+        {{ csrf() }}
+        <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="username" required autofocus></div>
+        <div class="field"><div class="label-row"><label for="password">Password</label><a class="small" href="{{ url_for('web.password_forgot') }}">Forgot password?</a></div><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+        <button class="btn primary" type="submit">Sign in</button>
+      </form>
+      <hr>
+      <p class="small">New organisation? <a href="{{ url_for('web.register') }}">Register here</a></p>
+      <a class="small" href="{{ url_for('web.verify_upload') }}">Verify a signed document →</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

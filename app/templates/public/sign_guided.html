@@ -1,0 +1,153 @@
+{% extends "public/base_public.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block wrap %}ceremony guided{% endblock %}
+{% block brand_sub %}Electronic signature{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/sign.js') }}" defer></script>{% endblock %}
+{% block content %}
+{% set labels = {'typed': 'Type', 'drawn': 'Draw', 'uploaded': 'Upload'} %}
+<section class="card gs-head">
+  <div class="card-body ceremony-head">
+    <div>
+      <h1>{{ d.title }}</h1>
+      <p class="muted">{{ d.sender.name if d.sender else d.client.name }} asks you to <strong>{{ 'approve' if r.role == 'approver' else 'sign' }}</strong>{% if d.expires_at %} before {{ d.expires_at|dt('%d %b %Y') }}{% endif %}. Click <strong>Start</strong> and we'll take you to each field.</p>
+    </div>
+    <div class="gs-head-actions">
+      {% if opts.allow_decline or opts.allow_delegate %}
+      <details class="menu"><summary class="btn sm ghost">More actions</summary>
+        <div class="menu-pop">
+          {% if opts.allow_decline %}<a href="#decline">Decline to {{ 'approve' if r.role == 'approver' else 'sign' }}</a>{% endif %}
+          {% if opts.allow_delegate %}<a href="#delegate">Ask someone else</a>{% endif %}
+          <a href="#recipients">Who else signs</a>
+        </div></details>
+      {% endif %}
+      <button class="btn primary" type="button" id="gs-start">Start {{ icon('send') }}</button>
+    </div>
+  </div>
+  {% if d.message %}<div class="card-body message-box">“{{ d.message }}”</div>{% endif %}
+</section>
+
+<form method="post" action="{{ url_for('web.ceremony_sign', token=r.token) }}" enctype="multipart/form-data" id="guided-form"
+      data-name="{{ r.name }}" data-lock="{{ '1' if opts.lock_name else '' }}">{{ csrf() }}
+  <input type="hidden" name="kind" id="gs-kind" value="{{ opts.modes[0] }}">
+  <input type="hidden" name="typed_name" id="gs-typed" value="">
+  <input type="hidden" name="drawn" id="gs-drawn" value="">
+  <input type="hidden" name="initials" id="gs-initials" value="">
+
+  <div class="gs-pages">
+    {% for n in pages %}
+    <div class="gs-page">
+      <img src="{{ url_for('web.ceremony_page', token=r.token, n=n) }}" alt="Page {{ n }} of {{ pages|length }}" draggable="false">
+      <div class="gs-layer">
+        {% for f in fields if f.page == n %}
+        {% set req = f.required and f.type not in ('date', 'name', 'email') %}
+        <div class="gs-field t-{{ f.type }}{{ ' required' if req }}" data-x="{{ f.x }}" data-y="{{ f.y }}" data-w="{{ f.w }}" data-h="{{ f.h }}"
+             data-type="{{ f.type }}" data-required="{{ '1' if req else '' }}" title="{{ f.label or '' }}">
+          {% if f.type == 'signature' %}
+            <button type="button" class="gs-btn" data-open="signature" data-hint="Click to sign"><span class="gs-flag">Sign</span><span class="gs-preview"></span></button>
+          {% elif f.type == 'initials' %}
+            <button type="button" class="gs-btn" data-open="initials" data-hint="Initial"><span class="gs-flag">Initial</span><span class="gs-preview"></span></button>
+          {% elif f.type == 'date' %}<span class="gs-auto">{{ today }}</span>
+          {% elif f.type == 'name' %}<span class="gs-auto">{{ r.name }}</span>
+          {% elif f.type == 'email' %}<span class="gs-auto">{{ r.email }}</span>
+          {% elif f.type == 'checkbox' %}<input type="checkbox" name="f_{{ f.id }}" aria-label="{{ f.label or 'Checkbox' }}">
+          {% else %}<input type="text" name="f_{{ f.id }}" placeholder="{{ f.label or {'company': 'Company', 'title': 'Job title'}.get(f.type, 'Text') }}" aria-label="{{ f.label or f.type }}" maxlength="500">
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="fe-pageno">Page {{ n }} of {{ pages|length }}</div>
+    {% endfor %}
+  </div>
+
+  <!-- Adopt signature -->
+  <dialog id="dlg-signature" class="gs-dialog" aria-labelledby="dlg-sig-title">
+    <div class="card-head"><h2 id="dlg-sig-title">Adopt your signature</h2><button class="btn sm ghost" type="button" data-close>{{ icon('x') }}</button></div>
+    <div class="card-body stack">
+      <div class="segmented full-width{{ ' hidden' if opts.modes|length == 1 }}" role="radiogroup">
+        {% for m in opts.modes %}<label><input type="radio" name="sigmode" value="{{ m }}" {{ 'checked' if loop.first }}><span>{{ labels[m] }}</span></label>{% endfor %}
+      </div>
+      {% if 'typed' in opts.modes %}
+      <div data-mode="typed" class="stack">
+        <div class="field"><label for="sig-name">Your name</label><input id="sig-name" type="text" value="{{ r.name }}" {{ 'readonly' if opts.lock_name }}></div>
+        <div class="typed-preview" id="sig-typed-preview">{{ r.name }}</div>
+      </div>
+      {% endif %}
+      {% if 'drawn' in opts.modes %}
+      <div data-mode="drawn" class="hidden stack">
+        <canvas class="sig-canvas" id="sig-canvas" width="560" height="180" aria-label="Draw your signature"></canvas>
+        <button class="btn sm ghost" type="button" data-clear="sig-canvas">Clear</button>
+      </div>
+      {% endif %}
+      {% if 'uploaded' in opts.modes %}
+      <div data-mode="uploaded" class="hidden stack">
+        <div class="field"><label for="upload">Image of your signature (PNG or JPEG)</label><input id="upload" name="upload" type="file" accept="image/png,image/jpeg"></div>
+        <img class="upload-preview hidden" id="upload-preview" alt="">
+      </div>
+      {% endif %}
+      <p class="muted small">By clicking Adopt, I agree that this signature will be my electronic signature wherever I sign this document.</p>
+    </div>
+    <div class="wizard-foot"><span></span><button class="btn primary" type="button" id="adopt-signature">Adopt and sign</button></div>
+  </dialog>
+
+  <!-- Adopt initials -->
+  <dialog id="dlg-initials" class="gs-dialog" aria-labelledby="dlg-ini-title">
+    <div class="card-head"><h2 id="dlg-ini-title">Your initials</h2><button class="btn sm ghost" type="button" data-close>{{ icon('x') }}</button></div>
+    <div class="card-body stack">
+      <div class="segmented full-width" role="radiogroup">
+        <label><input type="radio" name="inimode" value="typed" checked><span>Type</span></label>
+        <label><input type="radio" name="inimode" value="drawn"><span>Draw</span></label>
+      </div>
+      <div data-imode="typed" class="stack">
+        <div class="field"><label for="ini-text">Initials</label><input id="ini-text" type="text" value="{{ initials }}" maxlength="6"></div>
+        <div class="typed-preview" id="ini-preview">{{ initials }}</div>
+      </div>
+      <div data-imode="drawn" class="hidden stack">
+        <canvas class="sig-canvas small" id="ini-canvas" width="300" height="140" aria-label="Draw your initials"></canvas>
+        <button class="btn sm ghost" type="button" data-clear="ini-canvas">Clear</button>
+      </div>
+    </div>
+    <div class="wizard-foot"><span></span><button class="btn primary" type="button" id="adopt-initials">Adopt initials</button></div>
+  </dialog>
+
+  <div class="gs-bar">
+    <div class="gs-progress"><div class="gs-meter"><span id="gs-meter"></span></div><span id="gs-count" class="small"></span></div>
+    <label class="check small consent"><input type="checkbox" name="consent" id="gs-consent"> I agree to use electronic records and signatures, and that my {{ 'approval' if r.role == 'approver' else 'electronic signature' }} is legally binding.</label>
+    <button class="btn" type="button" id="gs-next">Next field</button>
+    <button class="btn primary" type="submit" id="gs-finish" disabled>{{ icon('check') }}Finish</button>
+  </div>
+</form>
+
+<div class="gs-extra">
+  {% if others %}
+  <section class="card" id="recipients">
+    <div class="card-head"><h2>Recipients</h2><span class="muted small">{{ 'in order' if d.routing != 'parallel' else 'all at once' }}</span></div>
+    <ul class="list small">
+      {% for x in d.recipients if x.role != 'cc' %}
+      <li><span>{{ x.order_index }}. {{ x.name }}{% if x.id == r.id %} <span class="tag">you</span>{% endif %}</span><span class="pill {{ 'good' if x.status in ('signed','approved') else 'info' if x.status in ('sent','viewed') else '' }}">{{ x.status }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if opts.allow_decline %}
+  <details class="card more" id="decline">
+    <summary class="card-body">Decline to {{ 'approve' if r.role == 'approver' else 'sign' }}</summary>
+    <form class="card-body stack" method="post" action="{{ url_for('web.ceremony_decline', token=r.token) }}" data-confirm="Decline this document? The sender will be notified.">{{ csrf() }}
+      <div class="field"><label for="reason">Reason</label><textarea id="reason" name="reason" required minlength="3"></textarea></div>
+      <button class="btn danger" type="submit">Decline</button>
+    </form>
+  </details>
+  {% endif %}
+  {% if opts.allow_delegate %}
+  <details class="card more" id="delegate">
+    <summary class="card-body">Ask someone else to {{ 'approve' if r.role == 'approver' else 'sign' }}</summary>
+    <form class="card-body stack" method="post" action="{{ url_for('web.ceremony_delegate', token=r.token) }}">{{ csrf() }}
+      <div class="field"><label for="dname">Name</label><input id="dname" name="name" type="text" required></div>
+      <div class="field"><label for="demail">E-mail</label><input id="demail" name="email" type="email" required></div>
+      <button class="btn" type="submit">Delegate</button>
+    </form>
+  </details>
+  {% endif %}
+</div>
+{% endblock %}

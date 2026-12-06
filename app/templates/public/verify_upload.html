@@ -1,0 +1,40 @@
+{% extends "public/base_public.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Check a document{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head"><div><h2>Check a signed PDF</h2><div class="sub">The file is checked and not kept.</div></div></div>
+  <form class="card-body filters" method="post" enctype="multipart/form-data">{{ csrf() }}
+    <div class="field grow"><label for="pdf">Signed PDF</label><input id="pdf" type="file" name="pdf" accept="application/pdf" required></div>
+    <button class="btn primary" type="submit">Check</button>
+  </form>
+</section>
+{% if r %}
+<section class="card"><div class="card-body">
+  {% if r.valid %}
+  <div class="verdict good"><div class="icon">{{ icon('check') }}</div><div><h1>Valid signature</h1>
+    <p class="muted">The document is intact: nothing changed since it was signed.</p></div></div>
+  {% else %}
+  <div class="verdict bad"><div class="icon">{{ icon('x') }}</div><div><h1>{{ 'Document altered' if r.signatures and not r.intact else 'Not valid' }}</h1>
+    <p class="muted">{{ r.error or 'The signature does not match the content, or the certificate is not trusted.' }}</p></div></div>
+  {% endif %}
+  <hr>
+  <dl class="kv">
+    <dt>Issued by CATICS-SIGN</dt><dd>{% if r.knownDocument %}Yes – {{ r.knownDocument.signatory }}, {{ r.knownDocument.signedAt|dt }}{% else %}Not found in our records{% endif %}</dd>
+    {% for s in r.signatures %}
+      <dt>Signer</dt><dd>{{ s.signer or s.error }}</dd>
+      {% if s.signer %}<dt>Checks</dt><dd>
+        <span class="pill {{ 'good' if s.intact else 'bad' }}">Intact</span>
+        <span class="pill {{ 'good' if s.cryptoValid else 'bad' }}">Cryptography</span>
+        <span class="pill {{ 'good' if s.trusted else 'warn' }}">Trusted chain</span>
+        <span class="pill {{ 'good' if s.timestamped else '' }}">Timestamp</span></dd>{% endif %}
+    {% endfor %}
+    {% if r.level %}<dt>Signature level</dt><dd>{{ r.level }}{% if r.level == 'PAdES-B-LTA' %} <span class="pill good">Long-term validity</span>{% endif %}</dd>{% endif %}
+    {% for t in r.documentTimestamps or [] %}
+      <dt>Archive timestamp</dt><dd>{% if t.error %}{{ t.error }}{% else %}{{ t.time|dt if t.time else '' }} · {{ t.tsa }} <span class="pill {{ 'good' if t.valid and t.intact else 'bad' }}">{{ 'Valid' if t.valid and t.intact else 'Not valid' }}</span>{% endif %}</dd>
+    {% endfor %}
+    <dt>SHA-256</dt><dd class="mono small">{{ r.sha256 }}</dd>
+  </dl>
+</div></section>
+{% endif %}
+{% endblock %}

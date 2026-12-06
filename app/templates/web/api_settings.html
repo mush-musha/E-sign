@@ -1,0 +1,127 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}API &amp; webhooks{% endblock %}
+{% block subheading %}<div class="sub">Connect {{ org.name }}'s own systems (CRM, ERP, HR, core banking…) to CATICS-SIGN</div>{% endblock %}
+{% block actions %}<a class="btn" href="{{ url_for('api.openapi') }}" target="_blank" rel="noopener">{{ icon('external') }}API reference</a>{% endblock %}
+{% block settings_content %}
+{% set oq = {'org': org.id} if is_super else {} %}
+{% if new_key %}
+<div class="callout"><strong>Your new API key</strong> – copy it now; it is shown only once.
+  <div class="secret"><code>{{ new_key }}</code><button class="btn sm" type="button" data-copy="{{ new_key }}">Copy</button></div></div>
+{% endif %}
+{% if secret %}
+<div class="callout"><strong>New client secret</strong> – copy it now; it is shown only once.
+  <div class="secret"><span class="muted small">client_secret</span><code>{{ secret }}</code><button class="btn sm" type="button" data-copy="{{ secret }}">Copy</button></div></div>
+{% endif %}
+
+<section class="card">
+  <div class="card-head"><div><h2>Quick start</h2><div class="sub">Three steps to send a document for signature from your system</div></div></div>
+  <div class="card-body">
+    <ol class="quick-steps">
+      <li><strong>Create an API key</strong> below and store it in your system's secrets.</li>
+      <li><strong>Send a PDF</strong> with the people who must sign:
+<pre class="code"><button class="btn sm copy-code" type="button" data-copy-from="code-send">Copy</button><code id="code-send">curl -X POST {{ base }}/api/v1/agreements \
+  -H "Authorization: Bearer csk_…" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: contract-2026-0042" \
+  -d '{
+    "title": "Employment contract",
+    "document": "&lt;PDF as base64&gt;",
+    "recipients": [{"name": "Awa Koné", "email": "awa@example.com"}],
+    "callbackUrl": "https://your-system.example/catics-webhook"
+  }'</code></pre></li>
+      <li><strong>Receive events</strong> on a webhook (below) or check <code>GET /api/v1/agreements/{id}</code>, then download the signed PDF with <code>GET /api/v1/documents/{id}</code>.</li>
+    </ol>
+  </div>
+</section>
+
+<div class="grid grid-main">
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><div><h2>API keys</h2><div class="sub">Send as <code>Authorization: Bearer csk_…</code></div></div></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+        <tbody>
+        {% for k in keys %}
+          <tr class="{{ 'muted' if not k.is_valid }}"><td>{{ k.name }}{% if k.created_by %}<div class="muted small">by {{ k.created_by.name }}</div>{% endif %}</td>
+            <td><code>csk_{{ k.prefix }}_…</code></td><td class="small">{{ k.created_at|dt('%d %b %Y') }}{% if k.expires_at %}<div class="muted">expires {{ k.expires_at|dt('%d %b %Y') }}</div>{% endif %}</td>
+            <td class="small">{{ k.last_used_at|dt if k.last_used_at else 'Never' }}</td>
+            <td class="row-actions">{% if k.revoked_at %}<span class="pill">Revoked</span>{% elif not k.is_valid %}<span class="pill warn">Expired</span>{% else %}
+              <form method="post" action="{{ url_for('web.api_key_revoke', kid=k.id) }}" data-confirm="Revoke {{ k.name }}? Systems using it stop working immediately.">{{ csrf() }}<button class="btn sm danger" type="submit">Revoke</button></form>{% endif %}</td></tr>
+        {% else %}<tr><td colspan="5" class="table-empty">No API keys yet.</td></tr>{% endfor %}
+        </tbody></table></div>
+      <form class="card-body inline-form" method="post" action="{{ url_for('web.api_settings', **oq) }}">{{ csrf() }}<input type="hidden" name="action" value="key">
+        <div class="field"><label for="key_name">Key name</label><input id="key_name" name="name" type="text" placeholder="CRM integration" required></div>
+        <div class="field"><label for="key_days">Expires after (days)</label><input id="key_days" name="expires_days" type="number" min="1" placeholder="Never"></div>
+        <button class="btn primary" type="submit">{{ icon('plus') }}Create key</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><div><h2>Webhooks</h2><div class="sub">We POST a signed JSON message to these URLs when something happens</div></div></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Endpoint</th><th>Events</th><th>Last delivery</th><th></th></tr></thead>
+        <tbody>
+        {% for e in endpoints %}
+          <tr class="{{ 'muted' if not e.active }}">
+            <td><code class="wrap">{{ e.url }}</code>{% if e.description %}<div class="muted small">{{ e.description }}</div>{% endif %}{% if not e.active %} <span class="pill">Paused</span>{% endif %}</td>
+            <td class="small">{% if e.events %}{% for ev in e.events %}<span class="tag">{{ ev }}</span> {% endfor %}{% else %}All events{% endif %}</td>
+            <td class="small">{% if e.last_delivery_at %}<span class="pill {{ 'good' if e.last_status and e.last_status < 300 else 'bad' }}">{{ e.last_status or 'error' }}</span> {{ e.last_delivery_at|dt('%d %b, %H:%M') }}{% if e.failures %}<div class="bad-text">{{ e.failures }} failure{{ 's' if e.failures != 1 }} in a row</div>{% endif %}{% else %}<span class="muted">Never</span>{% endif %}</td>
+            <td class="row-actions">
+              <form method="post" action="{{ url_for('web.webhook_action', wid=e.id, action='test') }}">{{ csrf() }}<button class="btn sm" type="submit">Send test</button></form>
+              <form method="post" action="{{ url_for('web.webhook_action', wid=e.id, action='pause' if e.active else 'resume') }}">{{ csrf() }}<button class="btn sm ghost" type="submit">{{ 'Pause' if e.active else 'Resume' }}</button></form>
+              <form method="post" action="{{ url_for('web.webhook_action', wid=e.id, action='delete') }}" data-confirm="Delete this webhook?">{{ csrf() }}<button class="btn sm ghost" type="submit" title="Delete">{{ icon('x') }}</button></form></td></tr>
+        {% else %}<tr><td colspan="4" class="table-empty">No webhooks yet.</td></tr>{% endfor %}
+        </tbody></table></div>
+      <form class="card-body stack" method="post" action="{{ url_for('web.api_settings', **oq) }}">{{ csrf() }}<input type="hidden" name="action" value="endpoint">
+        <div class="form-grid">
+          <div class="field"><label for="url">Endpoint URL</label><input id="url" name="url" type="url" placeholder="https://your-system.example/catics-webhook" required></div>
+          <div class="field"><label for="description">Description</label><input id="description" name="description" type="text" placeholder="CRM"></div>
+        </div>
+        <details class="more"><summary>Choose events (default: all)</summary>
+          <div class="event-grid">{% for key, label in events.items() %}<label class="check small"><input type="checkbox" name="events" value="{{ key }}"> <span><code>{{ key }}</code><span class="muted"> – {{ label }}</span></span></label>{% endfor %}</div>
+        </details>
+        <button class="btn primary" type="submit">{{ icon('plus') }}Add webhook</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Delivery log</h2><span class="muted small">last 15</span></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>When</th><th>Event</th><th>Destination</th><th>Result</th></tr></thead>
+        <tbody>
+        {% for d in deliveries %}
+          <tr><td class="small nowrap">{{ d.created_at|dt('%d %b, %H:%M:%S') }}</td><td><code>{{ d.event }}</code>{% if d.document_public_id %}<div class="muted small mono">{{ d.document_public_id|short }}</div>{% endif %}</td>
+            <td class="small"><code class="wrap">{{ d.url }}</code></td>
+            <td class="small"><span class="pill {{ 'good' if d.ok else 'bad' }}">{{ d.status_code or 'error' }}</span> {{ d.duration_ms }} ms{% if d.error %}<div class="bad-text">{{ d.error[:120] }}</div>{% endif %}</td></tr>
+        {% else %}<tr><td colspan="4" class="table-empty">Nothing delivered yet.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </section>
+  </div>
+
+  <div class="grid">
+    <section class="card"><div class="card-head"><h2>Connection details</h2></div>
+      <div class="card-body stack">
+        <div class="secret"><span class="muted small">API base URL</span><code>{{ base }}/api/v1</code><button class="btn sm" type="button" data-copy="{{ base }}/api/v1">Copy</button></div>
+        <div class="secret"><span class="muted small">client_id</span><code>{{ org.client_key }}</code><button class="btn sm" type="button" data-copy="{{ org.client_key }}">Copy</button></div>
+        <p class="muted small">For the OAuth2 client-credentials flow (<code>POST /api/v1/auth/token</code>) instead of an API key.</p>
+        <form method="post" action="{{ url_for('web.api_settings', **oq) }}" data-confirm="Issue a new client secret? The current one stops working immediately.">{{ csrf() }}<input type="hidden" name="action" value="rotate"><button class="btn sm" type="submit">{{ icon('refresh') }}New client secret</button></form>
+      </div></section>
+    <section class="card"><div class="card-head"><h2>Verify webhooks</h2></div>
+      <div class="card-body stack">
+        <div class="secret"><span class="muted small">Signing secret</span><code>{{ org.webhook_secret }}</code><button class="btn sm" type="button" data-copy="{{ org.webhook_secret }}">Copy</button></div>
+        <p class="muted small">Each request has <code>X-Catics-Signature: sha256=…</code>, the HMAC-SHA256 of the raw body with this secret. Reject requests whose signature doesn't match.</p>
+<pre class="code small-code"><code>import hmac, hashlib
+expected = "sha256=" + hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+ok = hmac.compare_digest(expected, request.headers["X-Catics-Signature"])</code></pre>
+        <form method="post" action="{{ url_for('web.api_settings', **oq) }}" data-confirm="Replace the webhook signing secret? Update your receivers afterwards.">{{ csrf() }}<input type="hidden" name="action" value="webhook_secret"><button class="btn sm ghost" type="submit">Rotate signing secret</button></form>
+      </div></section>
+    <section class="card"><div class="card-head"><h2>Other integrations</h2></div>
+      <ul class="list small">
+        <li><span>{{ icon('plug') }}Google Drive</span><a class="btn sm" href="{{ url_for('web.integrations', **oq) }}">Open</a></li>
+        <li><span>{{ icon('deposit') }}SFTP / folder archive</span><a class="btn sm" href="{{ url_for('web.deposit_targets', **oq) }}">Open</a></li>
+        <li><span>{{ icon('link') }}Sign links (public forms)</span><a class="btn sm" href="{{ url_for('web.links') }}">Open</a></li>
+      </ul></section>
+  </div>
+</div>
+{% endblock %}

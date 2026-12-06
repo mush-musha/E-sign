@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf, status with context %}
+{% block title %}Home{% endblock %}
+{% block heading %}Hello, {{ current_user.name.split(' ')[0] }}{% endblock %}
+{% block subheading %}<div class="sub">{{ week }} document{{ 's' if week != 1 }} sent in the last 7 days{% if current_user.client %} at {{ current_user.client.name }}{% endif %}</div>{% endblock %}
+{% block content %}
+{% if current_user.can_send %}
+<div class="quick-actions">
+  <a class="qa" href="{{ url_for('web.sign_myself') }}"><span class="qa-ico">{{ icon('sign') }}</span><strong>Sign myself</strong><span class="muted small">Sign a document yourself</span></a>
+  <a class="qa primary" href="{{ url_for('web.send') }}"><span class="qa-ico">{{ icon('send') }}</span><strong>Send for signatures</strong><span class="muted small">Get documents signed by others</span></a>
+  <a class="qa" href="{{ url_for('web.templates') }}"><span class="qa-ico">{{ icon('templates') }}</span><strong>Use a template</strong><span class="muted small">Reuse documents with roles</span></a>
+  <a class="qa" href="{{ url_for('web.links') }}"><span class="qa-ico">{{ icon('link') }}</span><strong>Sign links</strong><span class="muted small">Public forms with a QR code</span></a>
+</div>
+{% endif %}
+
+<div class="kpis">
+  <a class="kpi link" href="{{ url_for('web.documents', tab='mine') }}"><div class="label">Waiting for me</div><div class="value">{{ cards.me }}</div><div class="note">to sign or approve</div></a>
+  <a class="kpi link" href="{{ url_for('web.documents', tab='progress') }}"><div class="label">Waiting for others</div><div class="value">{{ cards.others }}</div><div class="note">out for signature</div></a>
+  <a class="kpi link" href="{{ url_for('web.documents', tab='progress') }}"><div class="label">Expiring soon</div><div class="value">{{ cards.expiring }}</div><div class="note">within 7 days</div></a>
+  <a class="kpi link accent" href="{{ url_for('web.documents', tab='completed') }}"><div class="label">Completed</div><div class="value">{{ cards.completed }}</div><div class="note">last 30 days</div></a>
+  <a class="kpi link" href="{{ url_for('web.documents', tab='drafts') }}"><div class="label">Drafts</div><div class="value">{{ cards.drafts }}</div><div class="note">not sent yet</div></a>
+</div>
+
+<div class="grid grid-main">
+  <div class="grid">
+    <section class="card">
+      <div class="card-head"><h2>Needs your signature</h2><a class="small" href="{{ url_for('web.documents', tab='mine') }}">All</a></div>
+      <ul class="list">
+        {% for r in waiting_me %}
+        <li><span><strong>{{ r.document.title }}</strong><div class="muted small">From {{ r.document.sender.name if r.document.sender else r.document.client.name }} · received {{ r.sent_at|dt('%d %b') }}{% if r.document.expires_at %} · expires {{ r.document.expires_at|dt('%d %b') }}{% endif %}</div></span>
+          <a class="btn sm primary" href="{{ url_for('web.ceremony', token=r.token) }}">{{ 'Approve' if r.role == 'approver' else 'Sign' }}</a></li>
+        {% else %}<li class="muted">Nothing is waiting for you. 🎉</li>{% endfor %}
+      </ul>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Recently sent</h2><a class="small" href="{{ url_for('web.documents') }}">All documents</a></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Document</th><th>Recipients</th><th>Status</th><th>Sent</th></tr></thead>
+        <tbody>
+        {% for d in recent %}
+          {% set active = d.recipients|selectattr('role', 'ne', 'cc')|list %}
+          {% set done = active|selectattr('status', 'in', ['signed', 'approved'])|list %}
+          <tr><td><a href="{{ url_for('web.document_detail', public_id=d.public_id) }}">{{ d.title }}</a></td>
+            <td><div class="avatars">{% for r in active[:4] %}<span class="avatar {{ 'ok' if r.status in ('signed', 'approved') }}" title="{{ r.name }} – {{ r.status }}">{{ (r.name or '?')[:1]|upper }}</span>{% endfor %}</div>
+              <div class="muted small">{{ done|length }} of {{ active|length }} done</div></td>
+            <td>{{ status(d.status) }}</td><td class="muted small nowrap">{{ d.created_at|dt('%d %b %Y') }}</td></tr>
+        {% else %}<tr><td colspan="4" class="table-empty">Nothing sent yet. <a href="{{ url_for('web.send') }}">Send your first document</a>.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </section>
+  </div>
+  <div class="grid">
+    {% if drafts %}
+    <section class="card">
+      <div class="card-head"><h2>Your drafts</h2></div>
+      <ul class="list small">{% for d in drafts %}
+        <li><span>{{ d.title }}<div class="muted">{{ d.created_at|dt('%d %b %Y') }}</div></span><a class="btn sm" href="{{ url_for('web.draft_step', public_id=d.public_id, step='fields' if (d.options or {}).get('self') else 'recipients') }}">Continue</a></li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
+    {% if expiring %}
+    <section class="card">
+      <div class="card-head"><h2>Expiring soon</h2></div>
+      <ul class="list small">{% for d in expiring %}
+        <li><span><a href="{{ url_for('web.document_detail', public_id=d.public_id) }}">{{ d.title }}</a><div class="muted">expires {{ d.expires_at|dt('%d %b %Y') }}</div></span>
+          <form method="post" action="{{ url_for('web.document_remind', public_id=d.public_id) }}">{{ csrf() }}<button class="btn sm" type="submit">Remind</button></form></li>
+      {% endfor %}</ul>
+    </section>
+    {% endif %}
+    <section class="card">
+      <div class="card-head"><h2>Activity</h2></div>
+      <ul class="timeline card-body">
+        {% for a in activity %}
+        <li class="{{ 'good' if a.action in ('agreement.signed', 'agreement.approved', 'agreement.completed') else 'bad' if a.action in ('agreement.declined', 'agreement.cancelled') else '' }}">
+          <div><strong>{{ a.action.split('.', 1)[1].replace('_', ' ')|capitalize }}</strong> · <a href="{{ url_for('web.document_detail', public_id=a.object_id) }}">{{ titles.get(a.object_id, 'document') }}</a>
+          <div class="muted small">{{ a.actor_label or 'system' }} · {{ a.created_at|dt('%d %b, %H:%M') }}</div></div></li>
+        {% else %}<li class="muted small">No activity yet.</li>{% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}

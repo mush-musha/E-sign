@@ -1,0 +1,37 @@
+{% from "partials/_brand.html" import favicon, lang_switch with context %}
+{% from "partials/_ui.html" import icon, csrf with context %}<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · {{ platform.name }}</title>
+  {{ favicon() }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% if d is defined and d %}<link rel="stylesheet" href="{{ url_for('web.brand_css', cid=d.client_id) }}">{% endif %}
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body data-i18n='{{ js_i18n|tojson }}'>
+<div class="public {% block wrap %}{% endblock %}">
+  <div class="brand">
+    {% set doc_org = d.client if d is defined and d and d.client else none %}
+    {% if doc_org and doc_org.logo_key %}
+      <img class="org-logo" src="{{ url_for('web.brand_logo', cid=doc_org.id, v=doc_org.logo_key[-12:]) }}" alt="{{ doc_org.name }}">
+      <div><div class="brand-name">{{ doc_org.name }}</div><div class="brand-sub">{% block brand_sub %}Document verification{% endblock %}</div></div>
+    {% elif not doc_org and platform.logo %}
+      <img class="public-platform-logo" src="{{ url_for('web.platform_image', kind='logo', v=platform.v) }}" alt="{{ platform.name }}">
+      <div class="public-logo-sub">{{ self.brand_sub() }}</div>
+    {% else %}
+      {% if platform.icon %}<img class="brand-icon" src="{{ url_for('web.platform_image', kind='icon', v=platform.v) }}" alt="">{% else %}<div class="brand-mark">{{ icon('logo') }}</div>{% endif %}
+      <div><div class="brand-name">{{ doc_org.name if doc_org else platform.name }}</div><div class="brand-sub">{{ self.brand_sub() }}</div></div>
+    {% endif %}
+    {{ lang_switch(r.token if r is defined and r else None) }}
+  </div>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}<div class="flashes">{% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}</div>{% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+  <p class="muted small public-foot-links"><span>CATICS, a Full IT Services Provider · Lomé, Togo</span><a href="{{ url_for('web.privacy_portal') }}">Your personal data</a></p>
+</div>
+</body>
+</html>

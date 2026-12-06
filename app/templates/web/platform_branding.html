@@ -1,0 +1,48 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% from "partials/_brand.html" import platform_brand with context %}
+{% block title %}Platform branding{% endblock %}
+{% block subheading %}<div class="sub">The logo, icon and name shown on the sign-in page, in the menu, in the browser tab and in platform e-mails</div>{% endblock %}
+{% block settings_content %}
+<div class="grid grid-main">
+  <form class="card" method="post" enctype="multipart/form-data">{{ csrf() }}
+    <div class="card-head"><div><h2>Logo &amp; name</h2><div class="sub">Each organisation can still show its own logo to its signers (Branding &amp; signing)</div></div></div>
+    <div class="card-body stack">
+      <div class="field"><label>Logo (wide)</label>
+        <div class="logo-drop">
+          <div class="preview-box">{% if platform.logo %}<img id="logo-preview" src="{{ url_for('web.platform_image', kind='logo', v=platform.v) }}" alt="Current logo">{% else %}<img id="logo-preview" class="hidden" alt=""><span class="muted" id="logo-empty">No logo – the name is shown</span>{% endif %}</div>
+          <div class="stack">
+            <label class="btn" for="logo">{{ icon('download') }}{{ 'Replace logo' if platform.logo else 'Upload logo' }}</label>
+            <input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" data-preview="logo-preview" data-empty="logo-empty">
+            <span class="muted small">PNG, JPEG or WebP, up to 2 MB. Shown up to 40 px high; a transparent PNG about 600 × 160 px works best.</span>
+            {% if platform.logo %}<label class="check small"><input type="checkbox" name="remove_logo"> Remove the logo</label>{% endif %}
+          </div>
+        </div></div>
+      <div class="field"><label>Icon (square)</label>
+        <div class="logo-drop">
+          <div class="preview-box square">{% if platform.icon %}<img id="icon-preview" src="{{ url_for('web.platform_image', kind='icon', v=platform.v) }}" alt="Current icon">{% elif platform.logo %}<img id="icon-preview" src="{{ url_for('web.favicon', v=platform.v) }}" alt="Icon made from the logo">{% else %}<img id="icon-preview" class="hidden" alt=""><span class="muted" id="icon-empty">Default</span>{% endif %}</div>
+          <div class="stack">
+            <label class="btn" for="icon">{{ icon('download') }}{{ 'Replace icon' if platform.icon else 'Upload icon' }}</label>
+            <input id="icon" name="icon" type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" data-preview="icon-preview" data-empty="icon-empty">
+            <span class="muted small">Used as the browser-tab icon (favicon) and next to the name. Square images work best; others are centred.{% if platform.logo and not platform.icon %} Right now the icon is made automatically from your logo – upload one here only if you want a different icon.{% elif not platform.icon %} Without an icon, it is made automatically from the logo.{% endif %}</span>
+            {% if platform.icon %}<label class="check small"><input type="checkbox" name="remove_icon"> Remove the icon</label>{% endif %}
+          </div>
+        </div></div>
+      <div class="form-grid">
+        <div class="field"><label for="name">Platform name</label><input id="name" name="name" type="text" maxlength="60" value="{{ platform.name }}"></div>
+        <div class="field"><label for="tagline">Tagline</label><input id="tagline" name="tagline" type="text" maxlength="80" value="{{ platform.tagline }}"></div>
+      </div>
+    </div>
+    <div class="card-body"><button class="btn primary" type="submit">Save branding</button></div>
+  </form>
+
+  <section class="card">
+    <div class="card-head"><h2>Preview</h2></div>
+    <div class="card-body brand-previews">
+      <div class="bp-tab">{% if platform.favicon %}<img src="{{ url_for('web.favicon', v=platform.v) }}" alt="">{% else %}<span class="brand-mark">{{ icon('logo') }}</span>{% endif %}<span>Home · {{ platform.name }}</span></div>
+      <div class="bp-sidebar">{{ platform_brand() }}</div>
+      <div class="bp-login"><div class="card auth-card">{{ platform_brand() }}<div class="muted small">Sign in to continue</div></div></div>
+    </div>
+  </section>
+</div>
+{% endblock %}

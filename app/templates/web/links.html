@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Sign links{% endblock %}
+{% block subheading %}<div class="sub">Public signing forms. Share a link or a QR code; each person who fills it in gets their own signed copy.</div>{% endblock %}
+{% block content %}
+{% set tones = {'active': 'good', 'paused': 'warn', 'ended': '', 'expired': '', 'full': 'info'} %}
+<div class="grid grid-main">
+  <section class="card">
+    <div class="card-head"><h2>Your links</h2><span class="muted small">{{ rows|length }}</span></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Link</th><th>Status</th><th class="num">Responses</th><th class="num">Signed</th><th>Last response</th><th></th></tr></thead>
+      <tbody>
+      {% for l in rows %}
+      <tr>
+        <td><a href="{{ url_for('web.link_detail', lid=l.id) }}"><strong>{{ l.name }}</strong></a>
+          <div class="muted small">{{ l.template.name if l.template else 'Uploaded PDF' }}{% if l.auth_method == 'email_otp' %} · e-mail code{% endif %}{% if l.countersigner_email %} · countersigned{% endif %}{% if is_super %} · {{ l.client.name }}{% endif %}</div></td>
+        <td><span class="pill {{ tones.get(l.state, '') }}">{{ l.state|capitalize }}</span></td>
+        <td class="num">{{ l.responses }}{% if l.max_responses %}<span class="muted"> / {{ l.max_responses }}</span>{% endif %}</td>
+        <td class="num">{{ completed.get(l.id, 0) }}</td>
+        <td class="muted small">{{ l.last_response_at|dt('%d %b %Y') }}</td>
+        <td class="row-actions"><button class="btn sm" type="button" data-copy="{{ link_url(l) }}">Copy link</button></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="empty">No sign links yet. Create one for consent forms, onboarding, waivers or registrations.</td></tr>
+      {% endfor %}
+      </tbody></table></div>
+  </section>
+
+  <form class="card" method="post" enctype="multipart/form-data" id="sign-form">{{ csrf() }}
+    <div class="card-head"><h2>New sign link</h2></div>
+    <div class="card-body stack">
+      {% if is_super %}<div class="field"><label for="org">Organisation</label><select id="org" name="org" required>{% for o in orgs %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
+      <div class="field"><label for="name">Link name</label><input id="name" name="name" type="text" value="{{ form.get('name', '') }}" placeholder="Customer onboarding" required></div>
+      <div class="segmented full-width" role="radiogroup">
+        <label><input type="radio" name="source" value="template" {{ 'checked' if form.get('source', 'template') == 'template' }}><span>From template</span></label>
+        <label><input type="radio" name="source" value="upload" {{ 'checked' if form.get('source') == 'upload' }}><span>Upload PDF</span></label>
+      </div>
+      <div data-source="template" class="field"><label for="template">Template</label><select id="template" name="template"><option value="">Choose a template…</option>
+        {% for t in templates %}<option value="{{ t.id }}" data-fields="">{{ t.name }} · v{{ t.version }}</option>{% endfor %}</select>
+        <div class="hint">Template fields become questions on the public form.</div></div>
+      <div data-source="upload" class="field hidden"><label for="pdf">PDF file</label><input id="pdf" name="pdf" type="file" accept="application/pdf"></div>
+      <div class="field"><label for="title">Name of each signed document</label><input id="title" name="title" type="text" value="{{ form.get('title', '') }}" placeholder="Onboarding agreement"><div class="hint">The signer's name is added: "Onboarding agreement – Awa Koné"</div></div>
+      <div class="field"><label for="message">Instructions shown on the form</label><textarea id="message" name="message" class="plain" placeholder="Please read and sign to complete your registration.">{{ form.get('message', '') }}</textarea></div>
+      <div class="form-grid">
+        <div class="field"><label for="max_responses">Response limit</label><input id="max_responses" name="max_responses" type="number" min="1" placeholder="No limit" value="{{ form.get('max_responses', '') }}"></div>
+        <div class="field"><label for="expires_days">Ends after (days)</label><input id="expires_days" name="expires_days" type="number" min="1" placeholder="Never" value="{{ form.get('expires_days', '') }}"></div>
+      </div>
+      <label class="check"><input type="checkbox" name="verify" checked> Verify the signer's e-mail with a code before signing</label>
+      <details class="more"><summary>Countersign each response</summary>
+        <div class="form-grid">
+          <div class="field"><label for="countersigner_name">Name</label><input id="countersigner_name" name="countersigner_name" type="text" placeholder="HR manager"></div>
+          <div class="field"><label for="countersigner_email">E-mail</label><input id="countersigner_email" name="countersigner_email" type="email"></div>
+        </div></details>
+      {% if drive %}<label class="check"><input type="checkbox" name="save_to_drive" checked> Save signed copies to Google Drive</label>{% endif %}
+      <label class="check"><input type="checkbox" name="deposit"> Deposit signed copies to the default archive</label>
+      <button class="btn primary" type="submit">{{ icon('plus') }}Create link</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import icon with context %}
+{#- Settings hub: one place for everything that configures the organisation or the platform. -#}
+{% block content %}
+{% set ep = request.endpoint or '' %}
+{% set r = current_user.role %}
+{% set org_arg = {'org': request.args.get('org')} if is_super and request.args.get('org') else {} %}
+{% macro item(endpoint, label, ico, args={}, match=None) -%}
+  {%- set cur = request.endpoint or '' -%}
+  <a href="{{ url_for(endpoint, **args) }}" class="{{ 'active' if cur == endpoint or (match and cur.startswith(match)) }}">{{ icon(ico) }}<span>{{ label }}</span></a>
+{%- endmacro %}
+<div class="settings-layout">
+  <nav class="settings-nav" aria-label="Settings">
+    {% if is_super %}
+      {% if request.args.get('org') %}
+      <div class="settings-group">Organisation</div>
+      {{ item('web.org_settings', 'Profile & security', 'clients', org_arg) }}
+      {{ item('web.branding', 'Branding & signing', 'brush', org_arg) }}
+      {{ item('web.email_settings', 'E-mail', 'mail', org_arg) }}
+      {{ item('web.api_settings', 'API & webhooks', 'code', org_arg) }}
+      {{ item('web.integrations', 'Google Drive', 'plug', org_arg) }}
+      <a href="{{ url_for('web.organisation_detail', oid=request.args.get('org')) }}">{{ icon('org') }}<span>Back to organisation</span></a>
+      {% endif %}
+      <div class="settings-group">Platform</div>
+      {{ item('web.platform_settings', 'General', 'settings') }}
+      {{ item('web.platform_branding', 'Platform branding', 'brush') }}
+      {{ item('web.email_settings', 'Mail server', 'mail') }}
+      {{ item('web.sms_settings', 'SMS & WhatsApp', 'phone') }}
+      {{ item('web.signature_settings', 'Timestamps & validity', 'certificate') }}
+      {{ item('web.monitoring', 'Monitoring & alerts', 'bell') }}
+      {{ item('web.system_health', 'System health', 'audit') }}
+      {{ item('web.users', 'Users', 'users', {}, 'web.user') }}
+      {{ item('web.deposit_targets', 'Archive (deposit)', 'deposit', {}, 'web.deposit') }}
+      {{ item('web.certificate', 'Signing certificate', 'certificate') }}
+    {% elif current_user.is_admin %}
+      <div class="settings-group">Organisation</div>
+      {{ item('web.org_settings', 'Profile & security', 'clients') }}
+      {{ item('web.users', 'Users', 'users', {}, 'web.user') }}
+      {{ item('web.branding', 'Branding & signing', 'brush') }}
+      {{ item('web.email_settings', 'E-mail', 'mail') }}
+      <div class="settings-group">Integrations</div>
+      {{ item('web.api_settings', 'API & webhooks', 'code') }}
+      {{ item('web.integrations', 'Google Drive', 'plug') }}
+      {{ item('web.deposit_targets', 'Archive (deposit)', 'deposit', {}, 'web.deposit') }}
+    {% endif %}
+    <div class="settings-group">Records</div>
+    {% if r in ('superadmin', 'org_admin', 'auditor') %}{{ item('web.audit_log', 'Audit log', 'audit') }}{% endif %}
+    {% if current_user.is_admin %}{{ item('web.outbox', 'E-mail outbox', 'mail', {}, 'web.outbox') }}
+    {{ item('web.data_requests', 'Personal data', 'user', {}, 'web.data_request') }}{% endif %}
+    {{ item("web.alerts", "Alerts", "alerts") }}
+    {% if not is_super %}{{ item('web.certificate', 'Certificate & quota', 'certificate') }}{% endif %}
+    <div class="settings-group">You</div>
+    {{ item('web.account', 'My account', 'user') }}
+  </nav>
+  <div class="settings-main">
+    {% block settings_content %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

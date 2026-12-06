@@ -1,0 +1,31 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import pagination with context %}
+{% block title %}E-mail outbox{% endblock %}
+{% block subheading %}<div class="sub">Every e-mail sent by the platform, with how long it took to reach your mail server</div>{% endblock %}
+{% block settings_content %}
+<form class="card card-body filters" method="get">
+  <div class="field grow"><label for="q">Search</label><input id="q" name="q" type="text" value="{{ request.args.get('q', '') }}" placeholder="Recipient or subject"></div>
+  <button class="btn" type="submit">Search</button>
+</form>
+<section class="card"><div class="table-wrap"><table>
+  <thead><tr><th>Sent</th><th>To</th><th>Subject</th><th>Type</th><th>Delivery</th><th></th></tr></thead>
+  <tbody>
+  {% for m in p.items %}
+    <tr><td class="nowrap small">{{ m.created_at|dt }}</td><td>{{ m.to_name or '' }}<div class="muted small">{{ m.to_email }}</div></td>
+      <td>{{ m.subject }}</td><td><span class="tag">{{ m.kind }}</span></td>
+      <td><span class="pill {{ {'sent': 'good', 'failed': 'bad', 'bounced': 'bad', 'queued': 'info', 'sending': 'info'}.get(m.status, '') }}" title="{{ m.error or '' }}">{{ {'logged': 'not sent – no mail server', 'bounced': 'address rejected'}.get(m.status, m.status) }}</span>
+        {% if m.status == 'sent' and m.sent_at %}{% set secs = m.delivery_seconds %}<div class="muted small {{ 'bad-text' if secs > 60 }}">in {{ secs }} s</div>{% elif m.error %}<div class="bad-text small">{{ m.error[:90] }}</div>{% endif %}{% if (m.attempts or 0) > 1 %}<div class="muted small">{{ m.attempts }} attempts</div>{% endif %}</td>
+      <td class="right"><a class="btn sm" href="{{ url_for('web.outbox_preview', mid=m.id) }}" target="_blank" rel="noopener">Open</a></td></tr>
+  {% else %}<tr><td colspan="6" class="table-empty">No e-mails yet.</td></tr>{% endfor %}
+  </tbody></table></div>{{ pagination(p, 'web.outbox') }}</section>
+{% if texts %}
+<section class="card"><div class="card-head"><h2>SMS &amp; WhatsApp</h2><span class="muted small">latest 30</span></div>
+  <div class="table-wrap"><table>
+  <thead><tr><th>Sent</th><th>To</th><th>Message</th><th>Type</th><th>Delivery</th></tr></thead>
+  <tbody>{% for m in texts %}
+    <tr><td class="nowrap small">{{ m.created_at|dt }}</td><td class="nowrap">{{ m.to_phone }}<div class="muted small">{{ m.channel|upper }}</div></td>
+      <td class="small">{{ m.body }}</td><td><span class="tag">{{ m.kind }}</span></td>
+      <td><span class="pill {{ {'sent': 'good', 'failed': 'bad', 'queued': 'info'}.get(m.status, '') }}" title="{{ m.error or '' }}">{{ {'logged': 'test mode'}.get(m.status, m.status) }}</span></td></tr>
+  {% endfor %}</tbody></table></div></section>
+{% endif %}
+{% endblock %}

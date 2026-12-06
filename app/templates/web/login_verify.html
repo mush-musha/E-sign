@@ -1,0 +1,33 @@
+{% from "partials/_brand.html" import platform_brand, favicon, lang_switch with context %}
+{% from "partials/_ui.html" import icon, csrf with context %}<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Two-step verification · {{ platform.name }}</title>
+  {{ favicon() }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body data-i18n='{{ js_i18n|tojson }}'>
+<div class="auth">
+  <div class="card auth-card">
+    <div class="card-body">
+      <div class="auth-top">{{ platform_brand() }}{{ lang_switch() }}</div>
+      <h2>Two-step verification</h2>
+      <p class="muted small">Enter the 6-digit code from your authenticator app for <strong>{{ user.email }}</strong>.</p>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+      {% endwith %}
+      <form method="post">
+        {{ csrf() }}
+        <div class="field"><label for="code">Code</label><input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="14" required autofocus class="otp-input"></div>
+        <button class="btn primary" type="submit">Verify</button>
+      </form>
+      <p class="muted small">Lost your phone? Enter one of your recovery codes (like <code>a1b2c3-d4e5f6</code>) instead.</p>
+      <hr>
+      <a class="small" href="{{ url_for('web.login') }}">← Use another account</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

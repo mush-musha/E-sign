@@ -1,0 +1,56 @@
+# CATICS-SIGN – production add-ons: HTTPS (Caddy + Let's Encrypt) and nightly backups.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Needs in .env: DOMAIN, ACME_EMAIL, PUBLIC_BASE_URL=https://$DOMAIN, TRUST_PROXY=true, APP_BIND=127.0.0.1
+# (see .env.production.example and DEPLOY.md). Ports 80 and 443 must reach this server.
+services:
+  app:
+    environment:
+      BACKUP_DIR: /backups
+    volumes:
+      - ./backups:/backups:ro
+
+  worker:  # runs the monitoring checks, including "no backup for 30 hours"
+    environment:
+      BACKUP_DIR: /backups
+    volumes:
+      - ./backups:/backups:ro
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-catics_sign}
+      POSTGRES_USER: ${POSTGRES_USER:-catics}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-catics}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-1}
+    entrypoint: ["/bin/sh", "/usr/local/bin/backup.sh"]
+    volumes:
+      - ./docker/backup.sh:/usr/local/bin/backup.sh:ro
+      - ./backups:/backups
+      - appdata:/data:ro
+
+volumes:
+  caddy_data:
+  caddy_config:
