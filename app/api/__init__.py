@@ -63,6 +63,9 @@ def require_client(fn):
             raise api_error("UNAUTHORIZED")
         if not client.is_operational:
             raise api_error("FORBIDDEN", "This organisation is not active (pending approval or suspended).")
+        from ..services import ratelimit
+
+        ratelimit.check_api_client(client.id)
         request.api_client = client
         g.client = client
         return fn(*args, **kwargs)

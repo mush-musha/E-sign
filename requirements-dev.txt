@@ -1,0 +1,3 @@
+# Test-only extras (CI and local development)
+-r requirements.lock
+pyftpdlib==2.2.0

@@ -49,7 +49,9 @@ def tick() -> dict:
         Setting.put("ltv_last_run", utcnow().isoformat())
         db.session.commit()
         renewed = ltv.renew_due(limit=50)
-    from . import bulk, privacy
+    from . import bulk, privacy, ratelimit
+
+    ratelimit.cleanup()
 
     privacy_done = privacy.run_due()
     bulk_rows = bulk.resume_stuck()

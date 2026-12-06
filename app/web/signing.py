@@ -80,14 +80,22 @@ def ceremony(token):
 @bp.post("/s/<token>/auth")
 def ceremony_auth(token):
     r = _recipient(token)
+    from ..services import auth_guard
+
     if request.form.get("action") == "send":
-        agreements.issue_email_otp(r)
-        if r.auth_method == "sms_otp":
+        wait = agreements.issue_email_otp(r)
+        if wait:
+            flash(f"Please wait {auth_guard.wait_text(wait)} before asking for another code.", "error")
+        elif r.auth_method == "sms_otp":
             flash(f"We sent a 6-digit code by SMS to your mobile ending in {(r.phone or '')[-3:]}.", "info")
         else:
             flash(f"We sent a 6-digit code to {r.email}.", "info")
+    elif auth_guard.locked_for(r.auth_guard):
+        flash(f"Too many wrong codes. Try again in {auth_guard.wait_text(auth_guard.locked_for(r.auth_guard))}.", "error")
     elif agreements.check_auth(r, request.form.get("code", "")):
         session[f"sig-auth:{r.token}"] = True
+    elif auth_guard.locked_for(r.auth_guard):
+        flash("Too many wrong codes. Signing is blocked for 30 minutes and the sender has been told.", "error")
     else:
         flash("That code is not correct or has expired.", "error")
     return redirect(url_for("web.ceremony", token=token))

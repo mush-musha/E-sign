@@ -524,8 +524,15 @@ def mark_viewed(r: Recipient, ip: str | None, ua: str | None) -> None:
         jobs.submit(webhooks.send, doc.id, "recipient.viewed", recipient=r.email)
 
 
-def issue_email_otp(r: Recipient) -> None:
-    """Send a one-time code by e-mail, or by SMS when the recipient's check is an SMS code."""
+def issue_email_otp(r: Recipient) -> int:
+    """Send a one-time code by e-mail, or by SMS when the recipient's check is an SMS code.
+    Returns 0, or the seconds to wait when codes are being requested too often."""
+    from . import auth_guard
+
+    wait = auth_guard.send_wait(r.auth_guard)
+    if wait:
+        return wait
+    r.auth_guard = auth_guard.record_send(r.auth_guard)
     code = f"{secrets.randbelow(10**6):06d}"
     r.otp = {"hash": _code_hash(r.token, code), "exp": (utcnow() + timedelta(minutes=10)).isoformat(), "tries": 0}
     if r.auth_method == "sms_otp" and r.phone:
@@ -541,13 +548,18 @@ def issue_email_otp(r: Recipient) -> None:
                  client_id=r.document.client_id, actor_type="system",
                  details={"recipient": r.email, "by": "sms" if r.auth_method == "sms_otp" else "email"})
     db.session.commit()
+    return 0
 
 
 issue_otp = issue_email_otp
 
 
 def check_auth(r: Recipient, code: str) -> bool:
+    from . import auth_guard
+
     code = (code or "").strip()
+    if auth_guard.locked_for(r.auth_guard):
+        return False
     if r.auth_method == "access_code":
         ok = hmac.compare_digest(r.access_code_hash or "", _code_hash(r.token, code))
     elif r.auth_method in ("email_otp", "sms_otp"):
@@ -559,10 +571,18 @@ def check_auth(r: Recipient, code: str) -> bool:
         r.otp = otp
     else:
         ok = True
+    r.auth_guard, locked = auth_guard.record_result(r.auth_guard, ok)
     audit.record("agreement.authenticated", object_type="document", object_id=r.document.public_id,
                  client_id=r.document.client_id, actor_type="public", actor_label=r.email,
-                 result="success" if ok else "failure", details={"method": r.auth_method})
+                 result="success" if ok else "failure", details={"method": r.auth_method, "locked": locked})
     db.session.commit()
+    if locked:
+        doc = r.document
+        _notice(doc, _sender_contact(doc), f"Signing locked: {doc.title}", "Too many wrong codes",
+                [f"Someone entered {auth_guard.MAX_FAILURES} wrong identity codes for {r.name} ({r.email}) on "
+                 f"\u201c{doc.title}\u201d. Signing is blocked for 30 minutes.",
+                 "If this was not your recipient, consider recalling the document."],
+                url=public_url(f"/documents/{doc.public_id}"), button="Open the document")
     return ok
 
 

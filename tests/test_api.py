@@ -86,7 +86,10 @@ def test_invalid_and_unsafe_pdf(client, api_client):
     assert r.status_code == 422 and r.json["error"]["code"] == "INVALID_PDF"
 
     w = PdfWriter(clone_from=PdfReader(io.BytesIO(make_pdf())))
-    w.add_js("app.alert('x');")
+    from pypdf.generic import DictionaryObject, NameObject, TextStringObject
+
+    w._root_object[NameObject("/OpenAction")] = w._add_object(DictionaryObject({
+        NameObject("/S"): NameObject("/JavaScript"), NameObject("/JS"): TextStringObject("app.alert('x');")}))
     buf = io.BytesIO()
     w.write(buf)
     r = client.post("/api/v1/documents/sign", json=sign_payload(document=b64(buf.getvalue())), headers=H(h, "b2"))

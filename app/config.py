@@ -84,6 +84,12 @@ class Config:
     # Production: behind a reverse proxy (Caddy / nginx) that sets X-Forwarded-For / -Proto.
     TRUST_PROXY = _bool("TRUST_PROXY", False)
     BACKUP_DIR = os.getenv("BACKUP_DIR", "/backups")  # read-only view of the backup volume (health page)
+    # Rate limits per minute (see services/ratelimit.py)
+    RATE_LIMITS_ENABLED = _bool("RATE_LIMITS_ENABLED", True)
+    RATE_LIMIT_API = int(os.getenv("RATE_LIMIT_API", "600"))
+    RATE_LIMIT_API_SIGN = int(os.getenv("RATE_LIMIT_API_SIGN", "120"))
+    RATE_LIMIT_API_PUBLIC = int(os.getenv("RATE_LIMIT_API_PUBLIC", "60"))
+    RATE_LIMIT_PUBLIC = int(os.getenv("RATE_LIMIT_PUBLIC", "30"))
     # Monitoring: optional Sentry error tracking (pip package sentry-sdk is installed).
     SENTRY_DSN = os.getenv("SENTRY_DSN", "")
     SENTRY_ENVIRONMENT = os.getenv("SENTRY_ENVIRONMENT", "production")

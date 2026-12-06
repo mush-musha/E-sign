@@ -44,9 +44,10 @@ def create_app(config_object: type | None = None, **overrides) -> Flask:
     from .services import jobs
 
     jobs.init_app(app)
-    from .services import alerts
+    from .services import alerts, ratelimit
 
     alerts.init_app(app)
+    ratelimit.init_app(app)
 
     from . import models  # noqa: F401  (register models)
     from .api import bp as api_bp
@@ -74,7 +75,11 @@ def create_app(config_object: type | None = None, **overrides) -> Flask:
 
     @app.errorhandler(ApiError)
     def handle_api_error(err: ApiError):
-        return jsonify(err.to_dict()), err.http_status
+        resp = jsonify(err.to_dict())
+        resp.status_code = err.http_status
+        if err.http_status == 429:
+            resp.headers["Retry-After"] = str(getattr(err, "retry_after", 60))
+        return resp
 
     @app.errorhandler(RequestEntityTooLarge)
     def handle_too_large(err):

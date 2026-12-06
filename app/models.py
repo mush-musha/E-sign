@@ -467,6 +467,7 @@ class Recipient(db.Model):
     auth_method: Mapped[str] = mapped_column(String(20), default="none")  # none | email_otp | access_code
     access_code_hash: Mapped[str | None] = mapped_column(String(128))
     otp: Mapped[dict | None] = mapped_column(JSON)
+    auth_guard: Mapped[dict | None] = mapped_column(JSON)  # code sends and failures (services.auth_guard)
     placement: Mapped[dict | None] = mapped_column(JSON)  # {page, x, y, width, height}
     signature_type: Mapped[str | None] = mapped_column(String(10))  # typed | drawn | uploaded
     signature_text: Mapped[str | None] = mapped_column(String(200))
@@ -927,3 +928,12 @@ class BulkRow(db.Model):
     document_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id"))
 
     document: Mapped[Document | None] = relationship()
+
+
+class RateCounter(db.Model):
+    """Request counters for rate limiting, shared by all web workers (one row per key and minute)."""
+
+    __tablename__ = "rate_counters"
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    window: Mapped[int] = mapped_column(Integer, primary_key=True)  # minutes since epoch
+    count: Mapped[int] = mapped_column(Integer, default=0)

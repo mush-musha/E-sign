@@ -16,8 +16,10 @@ Traefik proxy. Use `docker-compose.dokploy.yml` (database, app, worker, nightly 
 
 1. *Projects › Create project* (e.g. "CATICS-SIGN").
 2. In the project: *Create Service › Compose*. Name it `catics-sign`.
-3. *General › Provider*: **GitHub**, choose the repository and the branch `main`.
-   *Compose path*: `./docker-compose.dokploy.yml`. Save.
+3. *General › Provider*: **GitHub**, choose the repository and the branch **`production`**
+   (not `main` – see "Releases" below). *Compose path*: `./docker-compose.dokploy.yml`. Save.
+   The `production` branch is created by GitHub Actions the first time tests pass on `main`;
+   if it is not in the list yet, open the repository's *Actions* tab and wait for the green tick.
 
 ## 3. Environment
 
@@ -87,3 +89,50 @@ Push to `main` (or click *Deploy*). The database schema upgrades itself on start
   is running (*Logs*).
 - **Links in e-mails point to localhost**: `PUBLIC_BASE_URL` is wrong.
 - **"ENCRYPTION_KEY is not set" warning**: add it before storing real data.
+
+
+## Releases: only tested code is deployed
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+1. the full test suite twice – on SQLite and on PostgreSQL 16 – with the exact package
+   versions in `requirements.lock`;
+2. a build of the Docker image and a check of `docker-compose.dokploy.yml`;
+3. if everything passes on `main`, it moves the `production` branch to that commit.
+
+Dokploy deploys `production`, so a push that breaks a test never reaches the live site.
+Turn on *Autodeploy* in the Dokploy service (General tab) so each green build goes live by itself.
+
+One-time GitHub setting: *Repository › Settings › Actions › General › Workflow permissions* must
+allow **Read and write**, or the last step cannot update `production`. Do not commit to
+`production` by hand – the next green build overwrites it.
+
+To roll back: in Dokploy, *Deployments* › redeploy an earlier deployment; or in GitHub run
+`git push --force origin <good-commit>:production`.
+
+### Upgrading packages
+
+`requirements.txt` lists what the app needs; `requirements.lock` pins the exact versions that were
+tested. To upgrade, in a clean virtual environment:
+
+```bash
+pip install -r requirements.txt && pip freeze > requirements.lock   # keep the header lines
+pip install -r requirements-dev.txt && python -m pytest -q
+```
+
+then commit both files – CI tests the new versions before they can be deployed.
+
+## Rate limits
+
+Requests per minute are limited, counted in the database so all app processes share them:
+
+| Variable | Default | Applies to |
+| --- | --- | --- |
+| `RATE_LIMIT_API` | 600 | API calls per organisation (API key) |
+| `RATE_LIMIT_API_SIGN` | 120 | `POST /api/v1/documents/sign` per organisation |
+| `RATE_LIMIT_API_PUBLIC` | 60 | API calls without a key, per IP (token, verify) |
+| `RATE_LIMIT_PUBLIC` | 30 | form posts on public pages per IP: verify, register, signing links, "Your data", password reset |
+
+Over the limit the answer is `429` with a `Retry-After` header (API: error code `RATE_LIMITED`).
+`RATE_LIMITS_ENABLED=false` turns them off. Per-IP limits rely on `TRUST_PROXY=true` (already set
+for Dokploy) so the visitor's address is used, not the proxy's.

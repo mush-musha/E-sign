@@ -248,17 +248,39 @@ def _otp_hash(doc: Document, code: str) -> str:
 
 
 def _issue_otp(doc: Document) -> str | None:
+    """Create a code and deliver it to the signatory: by SMS when they have a mobile number and SMS
+    is set up, otherwise by e-mail. Raises when codes are requested too often (auth_guard)."""
+    from . import auth_guard, mailer, sms
+
+    guard = (doc.options or {}).get("otp_guard")
+    wait = auth_guard.send_wait(guard)
+    if wait:
+        raise api_error("RATE_LIMITED", f"Too many codes requested; try again in {auth_guard.wait_text(wait)}.",
+                        "otp")
     code = f"{secrets.randbelow(10**6):06d}"
-    expires = utcnow() + timedelta(seconds=current_app.config["OTP_TTL_SECONDS"])
+    ttl = current_app.config["OTP_TTL_SECONDS"]
+    expires = utcnow() + timedelta(seconds=ttl)
     opts = dict(doc.options)
     opts["otp"] = {"hash": _otp_hash(doc, code), "expiresAt": expires.isoformat(), "attempts": 0}
+    opts["otp_guard"] = auth_guard.record_send(guard)
     doc.options = opts
     doc.status = DocumentStatus.AWAITING
     sig = doc.signatory
-    # Delivery hook: plug an SMS / e-mail gateway here.
-    current_app.logger.info("OTP for document %s issued to %s", doc.public_id, sig.phone or sig.email)
+    minutes = max(1, ttl // 60)
+    title = doc.title or doc.external_reference or "your document"
+    channel = None
+    if sig.phone and sms.available():
+        if sms.send(to=sig.phone, kind="otp", client=doc.client, document_id=doc.id,
+                    body=f"{doc.client.name}: your signing code for {title} is {code}. Valid {minutes} min. "
+                         "Do not share it.") is not None:
+            channel = "sms"
+    if channel is None and sig.email:
+        mailer.send(to_email=sig.email, to_name=sig.full_name, client=doc.client, document_id=doc.id, kind="otp",
+                    subject=f"Your code for {title}", template="otp", title=title, code=code, minutes=minutes)
+        channel = "email"
+    current_app.logger.info("OTP for document %s issued by %s", doc.public_id, channel or "nothing (no contact)")
     audit.record("document.otp_issued", object_type="document", object_id=doc.public_id,
-                 details={"channel": "sms" if sig.phone else "email"})
+                 details={"channel": channel})
     return code if current_app.config["OTP_DEBUG"] else None
 
 
@@ -278,13 +300,20 @@ def confirm_otp(doc: Document, code: str, ip: str | None = None, user_agent: str
         raise api_error("VALIDATION_ERROR", "No OTP was issued for this document.", "otp")
     from datetime import datetime
 
+    from . import auth_guard
+
+    guard = (doc.options or {}).get("otp_guard")
+    if auth_guard.locked_for(guard):
+        raise api_error("RATE_LIMITED", "Too many wrong codes; try again in "
+                        f"{auth_guard.wait_text(auth_guard.locked_for(guard))}.", "otp")
     if utcnow() > _aware(datetime.fromisoformat(otp["expiresAt"])):
         raise api_error("VALIDATION_ERROR", "The OTP has expired; request a new one.", "otp")
     if otp["attempts"] >= current_app.config["OTP_MAX_ATTEMPTS"]:
         raise api_error("VALIDATION_ERROR", "Too many wrong attempts; request a new OTP.", "otp")
     if not hmac.compare_digest(otp["hash"], _otp_hash(doc, str(code or "").strip())):
         otp["attempts"] += 1
-        doc.options = {**doc.options, "otp": otp}
+        guard, _locked = auth_guard.record_result(guard, False)
+        doc.options = {**doc.options, "otp": otp, "otp_guard": guard}
         audit.record("document.otp_failed", object_type="document", object_id=doc.public_id, result="failure")
         db.session.commit()
         raise api_error("VALIDATION_ERROR", "The OTP is incorrect.", "otp")

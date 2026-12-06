@@ -39,6 +39,7 @@ ERROR_CODES = {
     "DEPOSIT_TARGET_NOT_FOUND": (404, "Deposit target not found."),
     "DEPOSIT_FAILED": (502, "The signed document could not be deposited."),
     "BATCH_TOO_LARGE": (413, "Too many documents in one batch."),
+    "RATE_LIMITED": (429, "Too many requests; slow down and try again shortly."),
 }
 
 

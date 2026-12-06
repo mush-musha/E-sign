@@ -13,8 +13,8 @@ RUN apt-get update \
  && useradd --system --uid 1000 --gid app --home /srv/app --shell /usr/sbin/nologin app
 
 WORKDIR /srv/app
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY requirements.txt requirements.lock ./
+RUN pip install --no-deps -r requirements.lock && pip check
 
 COPY app ./app
 COPY tests ./tests
