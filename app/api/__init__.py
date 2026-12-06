@@ -16,6 +16,7 @@ from ..models import Client, Document, DocumentStatus, Signatory, Template
 from ..security import hash_secret, issue_access_token, read_access_token
 from ..services import deposit, pki, signing, stats, verification
 from ..services.pdf_tools import fill_template
+from ..services import urls
 
 bp = Blueprint("api", __name__)
 
@@ -94,7 +95,7 @@ def iso(dt):
 
 
 def document_json(doc: Document, *, debug_otp: str | None = None) -> dict:
-    base = current_app.config["PUBLIC_BASE_URL"]
+    base = urls.base_url()
     data = {
         "documentId": doc.public_id,
         "externalReference": doc.external_reference,

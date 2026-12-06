@@ -20,6 +20,7 @@ from .. import audit, storage
 from ..errors import ApiError
 from ..extensions import db
 from ..models import BulkRow, BulkSend, Client, Document, Template, User, utcnow
+from . import urls
 
 MAX_ROWS = 2000
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -176,6 +177,7 @@ def create(client: Client, sender: User, *, filename: str, data: bytes, source: 
             raise ApiError("VALIDATION_ERROR", "Choose the PDF to send.", 422, "pdf")
         from . import pdf_tools
 
+        pdf = pdf_tools.strip_content_credentials(pdf)
         pdf_tools.validate_pdf(pdf, current_app.config["MAX_UPLOAD_MB"])
     elif template is None:
         raise ApiError("VALIDATION_ERROR", "Choose a template.", 422, "template")
@@ -409,7 +411,7 @@ def _notify_sender(bulk: BulkSend) -> None:
 
     if bulk.sender is None:
         return
-    base = current_app.config["PUBLIC_BASE_URL"]
+    base = urls.base_url()
     mailer.send(to_email=bulk.sender.email, to_name=bulk.sender.name, subject=f"Bulk send finished: {bulk.name}",
                 template="notice", kind="bulk_done", client=bulk.client, lang=bulk.sender.language,
                 heading="Your bulk send is finished",

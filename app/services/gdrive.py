@@ -22,6 +22,7 @@ from flask import current_app
 from .. import audit, storage
 from ..extensions import db
 from ..models import Client, Document, DriveConnection, _aware, utcnow
+from . import urls
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -45,7 +46,7 @@ def configured() -> bool:
 
 def redirect_uri() -> str:
     return current_app.config.get("GOOGLE_REDIRECT_URI") or \
-        f"{current_app.config['PUBLIC_BASE_URL']}/integrations/google-drive/callback"
+        f"{urls.base_url()}/integrations/google-drive/callback"
 
 
 def connection(client_id: int | None) -> DriveConnection | None:

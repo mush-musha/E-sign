@@ -33,6 +33,7 @@ from ..models import (
 from ..security import encrypt_bytes, sha256_hex
 from . import agreement_pdf, deposit, jobs, mailer, pdf_tools, pki, webhooks
 from .signing import seal_pdf
+from . import urls
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 ACTIVE_ROLES = ("signer", "approver")
@@ -40,7 +41,7 @@ MAX_RECIPIENTS = 25
 
 
 def public_url(path: str) -> str:
-    return f"{current_app.config['PUBLIC_BASE_URL']}{path}"
+    return f"{urls.base_url()}{path}"
 
 
 def sign_url(r: Recipient) -> str:
@@ -140,6 +141,7 @@ def create(
     key = idempotency_key or f"agr-{uuid.uuid4().hex}"
     if db.session.query(Document.id).filter_by(client_id=client.id, idempotency_key=key).first():
         raise api_error("DUPLICATE_REQUEST")
+    pdf = pdf_tools.strip_content_credentials(pdf)
     info = pdf_tools.validate_pdf(pdf, current_app.config["MAX_UPLOAD_MB"])
     if deposit_target_id == "default":
         from ..models import DepositTarget
@@ -267,6 +269,7 @@ def create_draft(client: Client, *, pdf: bytes, title: str, sender: User, templa
 
     if not client.is_operational:
         raise api_error("FORBIDDEN", "This organisation is not active.")
+    pdf = pdf_tools.strip_content_credentials(pdf)
     info = pdf_tools.validate_pdf(pdf, current_app.config["MAX_UPLOAD_MB"])
     ext_id = f"user:{sender.id}"
     sig = db.session.query(Signatory).filter_by(client_id=client.id, external_id=ext_id).one_or_none()

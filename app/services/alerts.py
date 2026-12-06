@@ -21,6 +21,7 @@ from flask import current_app, has_request_context, request
 
 from ..extensions import db
 from ..models import Alert, ErrorEvent, Setting, User, utcnow
+from . import urls
 
 SEVERITY = {"info": 0, "warning": 1, "critical": 2}
 DEFAULTS = {"emails": [], "phones": [], "min_severity": "warning", "sms_severity": "critical",
@@ -100,7 +101,7 @@ def _notify(alert: Alert, platform: bool = False, link: str | None = None) -> No
     if org is not None and cfg["org_admins"]:
         emails += [u.email for u in db.session.query(User).filter_by(client_id=org.id, role="org_admin", active=True)]
     emails = list(dict.fromkeys(e for e in emails if e))
-    base = current_app.config["PUBLIC_BASE_URL"]
+    base = urls.base_url()
     url = link
     label = {"critical": "Critical", "warning": "Warning", "info": "Info"}.get(alert.severity, alert.severity)
     for to in emails:

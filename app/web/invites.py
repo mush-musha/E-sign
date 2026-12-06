@@ -14,6 +14,7 @@ from ..models import User, utcnow
 from ..services import mailer
 from . import ADMINS, bp, check_owner, roles_required
 from .password_reset import MIN_LENGTH, _fingerprint
+from ..services import urls
 
 INVITE_DAYS = 7
 
@@ -38,7 +39,7 @@ def read_token(token: str) -> User | None:
 
 
 def invite_link(user: User) -> str:
-    return current_app.config["PUBLIC_BASE_URL"] + url_for("web.invite_accept", token=make_token(user))
+    return urls.base_url() + url_for("web.invite_accept", token=make_token(user))
 
 
 def send_invite(user: User, inviter: User | None) -> None:

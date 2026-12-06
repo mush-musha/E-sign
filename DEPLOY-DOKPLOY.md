@@ -91,6 +91,13 @@ Push to `main` (or click *Deploy*). The database schema upgrades itself on start
 - **"ENCRYPTION_KEY is not set" warning**: add it before storing real data.
 
 
+## Public address in links
+
+Links in e-mails, QR codes on signed PDFs and API answers use the platform's public address.
+It follows the domain you use: after you change the domain in Dokploy, sign in once on the new
+domain and every new link uses it. To fix it yourself, set it in *Settings › Platform › Public web
+address*. `PUBLIC_BASE_URL` is only the starting value.
+
 ## Releases: only tested code is deployed
 
 `.github/workflows/ci.yml` runs on every push and pull request:

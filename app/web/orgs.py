@@ -26,6 +26,7 @@ from ..models import (
 from ..security import hash_secret, new_secret
 from ..services import mailer
 from . import ADMINS, SUPER, bp, roles_required
+from ..services import urls
 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -127,7 +128,7 @@ def register():
                         paragraphs=[f"{org.name} ({org.country or 'country not given'}) registered with {email}.",
                                     "Review and approve it in the Organisations console." if status == OrgStatus.PENDING
                                     else "It is active already (open registration)."],
-                        url=f"{current_app.config['PUBLIC_BASE_URL']}/organisations/{org.id}", button="Review")
+                        url=f"{urls.base_url()}/organisations/{org.id}", button="Review")
         db.session.commit()
         if status == OrgStatus.ACTIVE:
             login_user(user)
@@ -198,7 +199,7 @@ def organisation_new():
                         kind="org_welcome", template="notice", heading=f"Welcome to CATICS-SIGN, {org.name}",
                         paragraphs=["An account was created for your organisation.", f"Sign in with {email}.",
                                     "You'll be asked to keep your password safe; change it after signing in."],
-                        url=f"{current_app.config['PUBLIC_BASE_URL']}/login", button="Sign in")
+                        url=f"{urls.base_url()}/login", button="Sign in")
             db.session.commit()
             flash(f"{org.name} registered. Initial password for {email}: {password} – share it securely.", "success")
             return redirect(url_for("web.organisation_detail", oid=org.id))
@@ -243,7 +244,7 @@ def organisation_delete(oid):
 @roles_required(SUPER)
 def organisation_action(oid, action):
     org = db.session.get(Client, oid) or abort(404)
-    base = current_app.config["PUBLIC_BASE_URL"]
+    base = urls.base_url()
     if org.is_main and action in ("reject", "suspend"):
         flash(f"{org.name} is the main organisation: it cannot be suspended or rejected.", "error")
         return redirect(url_for("web.organisation_detail", oid=oid))
@@ -354,7 +355,7 @@ def org_settings_page(org: Client, secret: str | None = None, new_key: str | Non
     users = db.session.query(User).filter_by(client_id=org.id, active=True).all()
     with_2fa = sum(1 for u in users if u.totp_enabled)
     return render_template("web/org_settings.html", org=org, secret=secret, signed_30=signed_30,
-                           base=current_app.config["PUBLIC_BASE_URL"], keys=keys, new_key=new_key, docs=docs,
+                           base=urls.base_url(), keys=keys, new_key=new_key, docs=docs,
                            kinds=OrgDocument.KINDS, users_total=len(users), with_2fa=with_2fa)
 
 
@@ -374,6 +375,18 @@ def platform_settings():
         if out["keptOrganisations"]:
             msg += f" Kept because they hold your own documents or users: {', '.join(out['keptOrganisations'])}."
         flash(msg, "success")
+        return redirect(url_for("web.platform_settings"))
+    if request.method == "POST" and request.form.get("action") == "public_url":
+        raw = (request.form.get("public_url") or "").strip()
+        value = urls.clean(raw if "://" in raw or not raw else f"https://{raw}")
+        if raw and not value:
+            flash("Enter an address like https://sign.your-company.com (no path).", "error")
+        else:
+            Setting.put(urls.OVERRIDE, value)
+            audit.record("platform.public_url", details={"url": value or "automatic"})
+            db.session.commit()
+            flash(f"Links in e-mails and documents now use {urls.base_url()}." if value else
+                  f"The address is detected automatically again (now {urls.base_url()}).", "success")
         return redirect(url_for("web.platform_settings"))
     if request.method == "POST":
         mode = request.form.get("registration_mode")
@@ -396,4 +409,6 @@ def platform_settings():
                            require_docs=Setting.get("registration_documents", "0") == "1",
                            superadmin_2fa=Setting.get("superadmin_2fa", "0") == "1",
                            default_language=Setting.get("default_language") or "en",
-                           smtp=bool(current_app.config.get("SMTP_HOST")))
+                           smtp=bool(current_app.config.get("SMTP_HOST")),
+                           public_url=urls.base_url(), public_url_source=urls.source(),
+                           public_url_override=Setting.get(urls.OVERRIDE) or "")

@@ -13,6 +13,7 @@ from ..extensions import db
 from ..models import AuditLog, User, utcnow
 from ..services import mailer
 from . import bp
+from ..services import urls
 
 TOKEN_HOURS = 1
 MAX_PER_HOUR = 5
@@ -54,7 +55,7 @@ def password_forgot():
         user = db.session.query(User).filter(func.lower(User.email) == email).one_or_none() if "@" in email else None
         if user is not None and user.active and recent < MAX_PER_HOUR:
             link = url_for("web.password_reset", token=make_token(user), _external=False)
-            base = current_app.config["PUBLIC_BASE_URL"]
+            base = urls.base_url()
             mailer.send(to_email=user.email, to_name=user.name, subject="Reset your password", template="notice",
                         kind="password_reset", client=None, lang=user.language or getattr(g, "lang", None),
                         heading="Reset your password",

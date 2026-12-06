@@ -14,6 +14,7 @@ from flask import current_app, render_template
 from ..extensions import db
 from ..models import Client, EmailMessage, utcnow
 from . import jobs
+from . import urls
 
 
 def _platform_lang() -> str:
@@ -136,7 +137,7 @@ def send(*, to_email: str, to_name: str | None, subject: str, template: str, kin
          lang: str | None = None, **ctx) -> EmailMessage:
     brand = (client.brand_color if client and client.brand_color else "#1d4ed8")
     org_name = client.name if client else "CATICS-SIGN"
-    base = current_app.config["PUBLIC_BASE_URL"]
+    base = urls.base_url()
     logo_url = f"{base}/brand/{client.id}/logo.png" if client and client.logo_key else None
     if logo_url is None:
         from ..models import Setting
@@ -274,7 +275,7 @@ def _report_bounce(msg: EmailMessage) -> None:
                        client_id=msg.client_id, notify=False)
     sender = db.session.get(User, doc.sender_user_id) if doc is not None and doc.sender_user_id else None
     if sender is not None and sender.email != msg.to_email:
-        base = current_app.config["PUBLIC_BASE_URL"]
+        base = urls.base_url()
         send(to_email=sender.email, to_name=sender.name, subject=f"E-mail not delivered: {doc.title}",
              template="notice", kind="bounce", client=doc.client, document_id=doc.id, lang=sender.language,
              heading="An e-mail could not be delivered",

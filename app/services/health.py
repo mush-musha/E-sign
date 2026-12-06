@@ -103,8 +103,10 @@ def checks() -> list[dict]:
                                                 "encrypted data cannot be read).")
 
     # ---------------------------------------------------------------- security
-    https = str(cfg.get("PUBLIC_BASE_URL", "")).startswith("https://")
-    add("Security", "HTTPS", OK if https else WARN, cfg.get("PUBLIC_BASE_URL"),
+    from . import urls
+
+    https = urls.base_url().startswith("https://")
+    add("Security", "HTTPS", OK if https else WARN, urls.base_url(),
         None if https else "Put the platform on a domain with HTTPS (docker-compose.prod.yml + Caddy) and set "
                             "PUBLIC_BASE_URL=https://your-domain.")
     default_secret = cfg.get("SECRET_KEY") in ("dev-secret-change-me", "", None) or len(cfg.get("SECRET_KEY", "")) < 32

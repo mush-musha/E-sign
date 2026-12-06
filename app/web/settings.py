@@ -14,6 +14,7 @@ from ..models import ApiKey, Client, MailConfig, WebhookDelivery, WebhookEndpoin
 from ..security import hash_secret, new_secret
 from ..services import mailer, webhooks
 from . import ADMINS, bp, check_owner, is_super, roles_required
+from ..services import urls
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -234,7 +235,7 @@ def api_settings(new_key: str | None = None, secret: str | None = None):
         WebhookDelivery.id.desc()).limit(15).all()
     return render_template("web/api_settings.html", org=org, keys=keys, endpoints=endpoints, deliveries=deliveries,
                            events=WebhookEndpoint.EVENTS, new_key=new_key, secret=secret,
-                           base=current_app.config["PUBLIC_BASE_URL"])
+                           base=urls.base_url())
 
 
 @bp.post("/settings/api/webhooks/<int:wid>/<action>")
@@ -447,4 +448,4 @@ def monitoring():
     return render_template("web/monitoring.html", cfg=cfg, errors=errors, recent=recent,
                            default_emails=alerts.platform_emails({**cfg, "emails": []}),
                            sentry=bool(current_app.config.get("SENTRY_DSN")), sms_on=sms.available(),
-                           health_url=f"{current_app.config['PUBLIC_BASE_URL']}/api/v1/health")
+                           health_url=f"{urls.base_url()}/api/v1/health")

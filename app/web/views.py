@@ -30,6 +30,7 @@ from ..models import (
 from ..security import new_secret, sha256_hex
 from ..services import agreements, deposit, pdf_tools, pki, signing, verification
 from . import ADMINS, AUDIT, READERS, SENDERS, bp, check_owner, is_super, roles_required, scope, selected_org_id
+from ..services import urls
 
 
 def _int_arg(name):
@@ -258,7 +259,7 @@ def document_detail(public_id):
 
     return render_template("web/document_detail.html", d=doc, trail=trail, targets=targets, active=active,
                            drive_connected=gdrive.connection(doc.client_id) is not None,
-                           verify_url=f"{current_app.config['PUBLIC_BASE_URL']}/v/{doc.verify_token}")
+                           verify_url=f"{urls.base_url()}/v/{doc.verify_token}")
 
 
 @bp.get("/documents/<public_id>/file/<kind>")
@@ -377,7 +378,7 @@ def templates():
         if not f or not code or not name:
             flash("Name, code and PDF are required.", "error")
             return redirect(url_for("web.templates"))
-        data = f.read()
+        data = pdf_tools.strip_content_credentials(f.read())
         try:
             info = pdf_tools.validate_pdf(data, current_app.config["MAX_UPLOAD_MB"])
             fields = pdf_tools.template_fields(data)

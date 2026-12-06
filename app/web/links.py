@@ -65,7 +65,7 @@ def links():
                 up = request.files.get("pdf")
                 if not up or not up.filename:
                     raise ApiError("VALIDATION_ERROR", "Choose a PDF or a template.", 422, "pdf")
-                data = up.read()
+                data = pdf_tools.strip_content_credentials(up.read())
                 from flask import current_app
 
                 info = pdf_tools.validate_pdf(data, current_app.config["MAX_UPLOAD_MB"])

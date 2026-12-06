@@ -48,6 +48,9 @@ def create_app(config_object: type | None = None, **overrides) -> Flask:
 
     alerts.init_app(app)
     ratelimit.init_app(app)
+    from .services import urls
+
+    urls.init_app(app)
 
     from . import models  # noqa: F401  (register models)
     from .api import bp as api_bp

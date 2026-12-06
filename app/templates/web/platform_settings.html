@@ -2,6 +2,15 @@
 {% from "partials/_ui.html" import icon, csrf with context %}
 {% block title %}Platform settings{% endblock %}
 {% block settings_content %}
+<form class="card" method="post">{{ csrf() }}<input type="hidden" name="action" value="public_url">
+  <div class="card-head"><div><h2>Public web address</h2><div class="sub">Used for links in e-mails, QR codes on signed PDFs, the API and webhooks</div></div></div>
+  <div class="card-body stack">
+    <p>Links now use <strong><code>{{ public_url }}</code></strong> <span class="muted small">({{ public_url_source }})</span>.</p>
+    <p class="small muted">Leave the field empty to follow the address you use automatically: when you open the console on a new domain, links switch to it. Fill it in to fix the address yourself.</p>
+    <div class="field"><label for="public_url">Fixed address (optional)</label><input id="public_url" name="public_url" type="url" placeholder="https://sign.your-company.com" value="{{ public_url_override }}"></div>
+    <div><button class="btn" type="submit">Save address</button></div>
+  </div>
+</form>
 <form class="card" method="post">{{ csrf() }}
   <div class="card-head"><div><h2>Organisation self-registration</h2><div class="sub">Public page: <a href="{{ url_for('web.register') }}" target="_blank" rel="noopener">{{ url_for('web.register', _external=True) }}</a></div></div></div>
   <div class="card-body stack">

@@ -32,6 +32,92 @@ class PdfInfo:
     sizes: list[tuple[float, float]]
 
 
+# --------------------------------------------------------------------------- content credentials
+def _is_content_credentials(spec) -> bool:
+    """A C2PA "Content Credentials" record: provenance data that AI tools and editors attach to files."""
+    try:
+        spec = spec.get_object()
+        if str(spec.get("/AFRelationship", "")) == "/C2PA_Manifest":
+            return True
+        ef = spec.get("/EF")
+        stream = ef.get_object().get("/F") if ef is not None else None
+        subtype = str(stream.get_object().get("/Subtype", "")) if stream is not None else ""
+        return subtype.lower() in ("/application/c2pa", "/application#2fc2pa")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _blank_attachment(spec) -> None:
+    """Empty the attached data, so nothing of it is written even if pypdf keeps the object."""
+    try:
+        ef = spec.get_object().get("/EF")
+        for k in ("/F", "/UF"):
+            stream = ef.get_object().get(k) if ef is not None else None
+            if stream is not None:
+                stream = stream.get_object()
+                stream.set_data(b"")
+                for extra in ("/DL", "/Params"):
+                    stream.pop(extra, None)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def strip_content_credentials(data: bytes) -> bytes:
+    """Remove C2PA content-credential attachments, which the safety check would otherwise refuse.
+    Returns the original bytes when there are none (or the file can't be parsed – validation reports that)."""
+    if b"c2pa" not in data.lower() and b"C2PA" not in data:
+        return data
+    try:
+        writer = PdfWriter(clone_from=PdfReader(io.BytesIO(data), strict=False))
+    except Exception:  # noqa: BLE001
+        return data
+    root = writer._root_object
+    changed = False
+    af = root.get("/AF")
+    if af is not None:
+        kept = [x for x in af.get_object() if not _is_content_credentials(x)]
+        for x in af.get_object():
+            if _is_content_credentials(x):
+                _blank_attachment(x)
+        if len(kept) != len(af.get_object()):
+            changed = True
+            if kept:
+                root[NameObject("/AF")] = ArrayObject(kept)
+            else:
+                del root["/AF"]
+    names = root.get("/Names")
+    if names is not None:
+        names = names.get_object()
+        ef = names.get("/EmbeddedFiles")
+        if ef is not None:
+            ef = ef.get_object()
+            arr = ef.get("/Names")
+            if arr is not None:
+                arr = list(arr.get_object())
+                kept = []
+                for i in range(0, len(arr) - 1, 2):
+                    if _is_content_credentials(arr[i + 1]):
+                        _blank_attachment(arr[i + 1])
+                        changed = True
+                    else:
+                        kept += [arr[i], arr[i + 1]]
+                if kept:
+                    ef[NameObject("/Names")] = ArrayObject(kept)
+                else:
+                    del names["/EmbeddedFiles"]
+                    if not [k for k in names.keys()]:
+                        del root["/Names"]
+    if not changed:
+        return data
+    try:
+        writer.compress_identical_objects(remove_identicals=False, remove_orphans=True)  # drop the detached data
+    except Exception:  # noqa: BLE001
+        pass
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
 # --------------------------------------------------------------------------- validation
 def validate_pdf(data: bytes, max_mb: int) -> PdfInfo:
     if len(data) > max_mb * 1024 * 1024:
@@ -50,7 +136,9 @@ def validate_pdf(data: bytes, max_mb: int) -> PdfInfo:
     if not sizes:
         raise api_error("INVALID_PDF", "The PDF has no pages.", "document")
     if _has_active_content(reader):
-        raise api_error("UNSAFE_PDF", field="document")
+        cleaned = strip_content_credentials(data)
+        if cleaned is data or _has_active_content(PdfReader(io.BytesIO(cleaned), strict=False)):
+            raise api_error("UNSAFE_PDF", field="document")
     return PdfInfo(page_count=len(sizes), sizes=sizes)
 
 

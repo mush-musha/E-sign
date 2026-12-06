@@ -39,6 +39,7 @@ from ..models import (
     User,
     utcnow,
 )
+from . import urls
 
 FINISHED = (DocumentStatus.SIGNED, DocumentStatus.DEPOSITED, DocumentStatus.DEPOSIT_FAILED, DocumentStatus.DECLINED,
             DocumentStatus.EXPIRED, DocumentStatus.CANCELLED, DocumentStatus.FAILED)
@@ -255,7 +256,7 @@ def _raise_request_alert(req: DataRequest) -> None:
     """Show the request under Alerts (and e-mail the platform's alert recipients for accounts)."""
     from . import alerts
 
-    base = current_app.config["PUBLIC_BASE_URL"]
+    base = urls.base_url()
     org = req.client.name if req.client else "the platform"
     who = f"{req.name} ({req.email})" if req.name else req.email
     if req.subject_type == "user":
@@ -273,7 +274,7 @@ def _raise_request_alert(req: DataRequest) -> None:
 def _notify_org(req: DataRequest) -> None:
     from . import mailer
 
-    base = current_app.config["PUBLIC_BASE_URL"]
+    base = urls.base_url()
     admins = db.session.query(User).filter_by(client_id=req.client_id, role="org_admin", active=True).all() \
         if req.client_id else []
     if not admins:

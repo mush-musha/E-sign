@@ -33,6 +33,7 @@ from ..models import (
 )
 from ..security import encrypt_bytes, sha256_hex
 from . import deposit, jobs, pdf_tools, pki, webhooks
+from . import urls
 
 
 # --------------------------------------------------------------------------- validation
@@ -184,6 +185,7 @@ def create_and_sign(
             raise api_error("DUPLICATE_REQUEST")
         return existing, True, None
 
+    pdf_bytes = pdf_tools.strip_content_credentials(pdf_bytes)
     info = pdf_tools.validate_pdf(pdf_bytes, cfg["MAX_UPLOAD_MB"])
     signatory = _upsert_signatory(client, normalized["signatory"])
     options = {
@@ -212,7 +214,7 @@ def create_and_sign(
         status=DocumentStatus.RECEIVED,
         options=options,
         original_key=storage.save(pdf_bytes, "original"),
-        original_sha256=pdf_hash,
+        original_sha256=sha256_hex(pdf_bytes),
         size_bytes=len(pdf_bytes),
         page_count=info.page_count,
         verify_token=secrets.token_urlsafe(24),
@@ -229,7 +231,7 @@ def create_and_sign(
 
     audit.record("document.received", object_type="document", object_id=doc.public_id,
                  details={"externalReference": doc.external_reference, "channel": doc.channel,
-                          "sha256": pdf_hash, "template": template.code if template else None})
+                          "sha256": sha256_hex(pdf_bytes), "template": template.code if template else None})
     debug_otp = None
     if normalized["consent"]["mode"] == "otp":
         debug_otp = _issue_otp(doc)
@@ -397,7 +399,7 @@ def sign_document(doc: Document) -> Document:
         sig = doc.signatory
         opts = doc.options
         appearance = opts.get("signatureAppearance", {})
-        verify_url = f"{current_app.config['PUBLIC_BASE_URL']}/v/{doc.verify_token}"
+        verify_url = f"{urls.base_url()}/v/{doc.verify_token}"
         from .pdf_text import document_language, t
 
         pdf_lang = document_language(doc)
