@@ -101,6 +101,7 @@ class Client(db.Model):
     # The platform owner's own organisation (CATICS): listed first, chosen by default for the
     # super admin, and cannot be suspended, rejected or removed.
     is_main: Mapped[bool] = mapped_column(Boolean, default=False)
+    stamp_key: Mapped[str | None] = mapped_column(String(255))  # company stamp (services.stamps)
     privacy_contact: Mapped[str | None] = mapped_column(String(255))  # shown to people asking about their data
     language: Mapped[str | None] = mapped_column(String(5))  # default language of its recipients and e-mails
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -151,6 +152,9 @@ class User(UserMixin, db.Model):
     invited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     invited_by: Mapped[str | None] = mapped_column(String(255))
     invite_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Stamp access: the organisation's stamp is added when this person signs (services.stamps)
+    job_title: Mapped[str | None] = mapped_column(String(120))
+    can_stamp: Mapped[bool] = mapped_column(Boolean, default=False)
 
     client: Mapped[Client | None] = relationship()
 
@@ -480,6 +484,8 @@ class Recipient(db.Model):
     signature_type: Mapped[str | None] = mapped_column(String(10))  # typed | drawn | uploaded
     signature_text: Mapped[str | None] = mapped_column(String(200))
     signature_key: Mapped[str | None] = mapped_column(String(255))  # stored image
+    stamp_key: Mapped[str | None] = mapped_column(String(255))  # official stamp captured when they signed
+    signer_title: Mapped[str | None] = mapped_column(String(120))  # e.g. "President", from their user account
     decline_reason: Mapped[str | None] = mapped_column(Text)
     delegated_to_id: Mapped[int | None] = mapped_column(ForeignKey("recipients.id"))
     role_key: Mapped[str | None] = mapped_column(String(40))  # template role this recipient fills

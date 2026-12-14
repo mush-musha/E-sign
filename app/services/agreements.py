@@ -642,10 +642,14 @@ def sign(r: Recipient, *, kind: str, value: str, ip: str | None, ua: str | None,
         fieldsvc.fill(r, values or {}, ini[:300])
     r.status = "signed" if r.role == "signer" else "approved"
     r.acted_at, r.ip, r.user_agent = utcnow(), ip, (ua or "")[:300]
+    from . import stamps
+
+    stamped = stamps.capture(r)
     doc = r.document
     audit.record(f"agreement.{r.status}", object_type="document", object_id=doc.public_id, client_id=doc.client_id,
                  actor_type="public", actor_label=r.email,
-                 details={"ip": ip, "method": r.signature_type, "auth": r.auth_method})
+                 details={"ip": ip, "method": r.signature_type, "auth": r.auth_method,
+                          **({"stamp": r.signer_title or "official stamp"} if stamped else {})})
     remaining = [x for x in doc.recipients if x.role in ACTIVE_ROLES and x.status in ("waiting", "sent", "viewed")]
     if remaining and doc.client.notifications["sender_on_sign"] and not (doc.options or {}).get("self"):
         _notice(doc, _sender_contact(doc), f"{'Signed' if r.status == 'signed' else 'Approved'}: {doc.title}",
@@ -890,7 +894,8 @@ def finalize(doc: Document) -> None:
             blocks.append({"name": r.name, "email": r.email, "role": r.role, "at": r.acted_at,
                            "image": storage.load(r.signature_key) if r.signature_key else None,
                            "text": r.signature_text, "ref": r.token[:8], "placement": r.placement,
-                           "on_page": r.id in with_fields})
+                           "on_page": r.id in with_fields, "title": r.signer_title,
+                           "stamp": storage.load(r.stamp_key) if r.stamp_key else None})
         stamp_list = fieldsvc.stamps(doc)
         verify_url = public_url(f"/v/{doc.verify_token}")
         audit.record("agreement.completed", object_type="document", object_id=doc.public_id, client_id=doc.client_id,

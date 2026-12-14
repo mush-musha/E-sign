@@ -49,6 +49,7 @@
         {% else %}
         <p class="muted">You are the approver. Approving records your agreement with the document; no signature image is needed.</p>
         {% endif %}
+        {% if stamp_user %}<div class="callout small stamp-note">The {{ d.client.name }} stamp will be placed over your signature{% if stamp_user.job_title %} ({{ stamp_user.job_title }}){% endif %}.</div>{% endif %}
         <label class="check consent"><input type="checkbox" name="consent" required> I agree to use electronic records and signatures, and that my {{ 'approval' if r.role == 'approver' else 'electronic signature' }} is legally binding.</label>
         <button class="btn primary block" type="submit">{{ icon('check') }}{{ 'Approve' if r.role == 'approver' else 'Sign document' }}</button>
       </div>

@@ -138,6 +138,7 @@ def stamps(doc: Document) -> list[dict]:
     """Everything to draw on the pages of the final PDF."""
     out = []
     recips = {r.id: r for r in doc.recipients}
+    seals: dict[int, bytes] = {}
     for f in db.session.query(Field).filter_by(document_id=doc.id).all():
         r = recips.get(f.recipient_id)
         if r is None or r.status not in ("signed", "approved") or not f.value:
@@ -149,6 +150,10 @@ def stamps(doc: Document) -> list[dict]:
             else:
                 item["text"] = r.signature_text or r.name
                 item["script"] = True
+            if r.stamp_key:  # official stamp overlapping the signature (services.stamps)
+                if r.id not in seals:
+                    seals[r.id] = storage.load(r.stamp_key)
+                out.append({**item, "type": "seal", "image": seals[r.id], "text": None, "script": False})
         elif f.type == "initials":
             if f.value.startswith("img:"):
                 item["image"] = storage.load(f.value[4:])

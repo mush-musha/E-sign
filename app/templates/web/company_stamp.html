@@ -1,0 +1,48 @@
+{% extends "settings_base.html" %}
+{% from "partials/_ui.html" import icon, csrf with context %}
+{% block title %}Company stamp{% endblock %}
+{% block subheading %}<div class="sub">{{ org.name }} – added over the signature of the people you choose</div>{% endblock %}
+{% block settings_content %}
+{% if orgs %}
+<form class="card card-body inline-form" method="get" data-autosubmit>
+  <label for="org">Organisation</label>
+  <select id="org" name="org">{% for o in orgs %}<option value="{{ o.id }}" {{ 'selected' if o.id == org.id }}>{{ o.name }}{{ ' (main)' if o.is_main }}</option>{% endfor %}</select>
+  <button class="btn sm" type="submit">Open</button>
+</form>
+{% endif %}
+<div class="grid grid-main">
+  <form class="card" method="post" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="action" value="upload">
+    <div class="card-head"><div><h2>Stamp image</h2><div class="sub">One stamp for {{ org.name }}</div></div></div>
+    <div class="card-body stack">
+      <div class="field"><label for="stamp">{{ 'Replace the stamp' if org.stamp_key else 'Upload the stamp' }}</label>
+        <input id="stamp" name="stamp" type="file" accept="image/png,image/jpeg,image/webp" required>
+        <div class="hint">A scan or photo of the stamp on white paper (PNG or JPG, up to 5 MB). The white background is removed automatically.</div></div>
+      <div><button class="btn primary" type="submit">{{ icon('check') }}Save stamp</button></div>
+    </div>
+  </form>
+  <section class="card">
+    <div class="card-head"><h2>Current stamp</h2></div>
+    <div class="card-body stack">
+      {% if org.stamp_key %}
+        <div class="stamp-preview"><div class="stamp-sig">Signature</div><img src="{{ url_for('web.company_stamp_image', **args) }}" alt="Company stamp"></div>
+        <p class="small muted">How it sits over a signature. Documents already signed keep the stamp they were signed with.</p>
+        <form method="post" data-confirm="Remove the company stamp? New documents will be signed without it.">{{ csrf() }}<input type="hidden" name="action" value="remove"><button class="btn danger sm" type="submit">Remove stamp</button></form>
+      {% else %}<p class="muted">No stamp uploaded yet.</p>{% endif %}
+    </div>
+  </section>
+</div>
+<form class="card" method="post">{{ csrf() }}<input type="hidden" name="action" value="access">
+  <div class="card-head"><div><h2>Who adds the stamp</h2><div class="sub">When a ticked person signs a document of {{ org.name }}, the stamp is placed over their signature automatically</div></div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Stamp access</th><th>Name</th><th>E-mail</th><th>Title (shown with the signature)</th></tr></thead>
+    <tbody>
+    {% for u in people %}
+      <tr><td><label class="check"><input type="checkbox" name="can_stamp" value="{{ u.id }}" {{ 'checked' if u.can_stamp }}> <span class="sr-only">Stamp access for {{ u.name }}</span></label></td>
+        <td>{{ u.name }}</td><td>{{ u.email }}</td>
+        <td><input type="text" name="title_{{ u.id }}" maxlength="120" placeholder="e.g. President" value="{{ u.job_title or '' }}" aria-label="Title of {{ u.name }}"></td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No users in this organisation yet. Invite them in Users.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if people %}<div class="card-body"><button class="btn primary" type="submit">Save access</button></div>{% endif %}
+</form>
+{% endblock %}

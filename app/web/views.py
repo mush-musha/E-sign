@@ -653,12 +653,14 @@ def users():
             from .invites import create_invited
 
             create_invited(email=email, name=(f.get("name") or "").strip(), role=role, inviter=current_user,
-                           client_id=None if role == Role.SUPERADMIN else org_id)
+                           client_id=None if role == Role.SUPERADMIN else org_id,
+                           job_title=(f.get("job_title") or "").strip()[:120] or None, can_stamp=bool(f.get("can_stamp")))
             flash(f"Invitation sent to {email}. They choose their own password from the link (valid 7 days).",
                   "success")
         else:
             u = User(email=email, name=f.get("name") or email, role=role,
-                     client_id=None if role == Role.SUPERADMIN else org_id)
+                     client_id=None if role == Role.SUPERADMIN else org_id,
+                     job_title=(f.get("job_title") or "").strip()[:120] or None, can_stamp=bool(f.get("can_stamp")))
             u.set_password(f["password"])
             db.session.add(u)
             audit.record("user.created", object_type="user", object_id=email, client_id=u.client_id,

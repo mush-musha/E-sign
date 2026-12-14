@@ -8,9 +8,10 @@
     <thead><tr><th>Name</th><th>E-mail</th>{% if is_super %}<th>Organisation</th>{% endif %}<th>Role</th><th>Last sign-in</th><th>State</th><th></th></tr></thead>
     <tbody>
     {% for u in rows %}
-      <tr><td>{{ u.name }}</td><td>{{ u.email }}</td>{% if is_super %}<td>{{ u.client.name if u.client else 'Platform' }}</td>{% endif %}<td><span class="tag">{{ u.role_label }}</span></td><td>{{ u.last_login_at|dt }}</td>
+      <tr><td>{{ u.name }}{% if u.job_title %}<div class="small muted">{{ u.job_title }}</div>{% endif %}</td><td>{{ u.email }}</td>{% if is_super %}<td>{{ u.client.name if u.client else 'Platform' }}</td>{% endif %}<td><span class="tag">{{ u.role_label }}</span></td><td>{{ u.last_login_at|dt }}</td>
           <td>{% if not u.active %}<span class="pill bad">Disabled</span>{% elif u.invite_pending %}<span class="pill warn" title="Invited {{ u.invited_at|dt }}{{ ' by ' ~ u.invited_by if u.invited_by }}">Invited</span>{% else %}<span class="pill good">Active</span>{% endif %}</td>
-          <td class="right nowrap">{% if u.invite_pending and u.active %}
+          <td class="right nowrap"><form class="inline" method="post" action="{{ url_for('web.user_stamp_access', uid=u.id) }}">{{ csrf() }}<button class="btn sm {{ 'stamp-on' if u.can_stamp else 'ghost' }}" type="submit" title="{{ 'Adds the company stamp when signing – click to remove' if u.can_stamp else 'Give stamp access: the company stamp is added when this person signs' }}">{{ 'Stamp ✓' if u.can_stamp else 'Give stamp' }}</button></form>
+            {% if u.invite_pending and u.active %}
               <form class="inline" method="post" action="{{ url_for('web.invite_resend', uid=u.id) }}">{{ csrf() }}<button class="btn sm" type="submit">{{ icon('mail') }}Resend invite</button></form>
               <form class="inline" method="post" action="{{ url_for('web.invite_cancel', uid=u.id) }}" data-confirm="Cancel the invitation for {{ u.email }}?">{{ csrf() }}<button class="btn sm ghost" type="submit">Cancel</button></form>
             {% elif u.id != current_user.id %}<form class="inline" method="post" action="{{ url_for('web.user_toggle', uid=u.id) }}">{{ csrf() }}<button class="btn sm {{ 'danger' if u.active }}" type="submit">{{ 'Disable' if u.active else 'Enable' }}</button></form>{% endif %}</td></tr>
@@ -26,6 +27,8 @@
     <div class="field"><label for="role">Role</label><select id="role" name="role">{% for r in roles %}<option value="{{ r }}" {{ 'selected' if r == 'sender' }}>{{ role_labels[r] }}</option>{% endfor %}</select></div>
     {% if is_super %}<div class="field"><label for="org">Organisation</label><select id="org" name="org"><option value="">— Platform (super admin only) —</option>
       {% for o in orgs %}<option value="{{ o.id }}" {{ 'selected' if request.args.get('org') == o.id|string }}>{{ o.name }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="field"><label for="job_title">Title (optional)</label><input id="job_title" name="job_title" type="text" maxlength="120" placeholder="e.g. President"></div>
+    <label class="check full"><input type="checkbox" name="can_stamp"> Stamp access – add the company stamp when this person signs</label>
     <div class="full"><button class="btn primary" type="submit" name="mode" value="invite">{{ icon('mail') }}Send invitation</button></div>
     <details class="full more"><summary>Or set a password yourself (no e-mail)</summary>
       <div class="stack">

@@ -16,6 +16,7 @@
       <div class="settings-group">Organisation</div>
       {{ item('web.org_settings', 'Profile & security', 'clients', org_arg) }}
       {{ item('web.branding', 'Branding & signing', 'brush', org_arg) }}
+      {{ item('web.company_stamp', 'Company stamp', 'certificate', org_arg) }}
       {{ item('web.email_settings', 'E-mail', 'mail', org_arg) }}
       {{ item('web.api_settings', 'API & webhooks', 'code', org_arg) }}
       {{ item('web.integrations', 'Google Drive', 'plug', org_arg) }}
@@ -30,6 +31,7 @@
       {{ item('web.monitoring', 'Monitoring & alerts', 'bell') }}
       {{ item('web.system_health', 'System health', 'audit') }}
       {{ item('web.users', 'Users', 'users', {}, 'web.user') }}
+      {{ item('web.company_stamp', 'Company stamp', 'certificate') }}
       {{ item('web.deposit_targets', 'Archive (deposit)', 'deposit', {}, 'web.deposit') }}
       {{ item('web.certificate', 'Signing certificate', 'certificate') }}
     {% elif current_user.is_admin %}
@@ -37,6 +39,7 @@
       {{ item('web.org_settings', 'Profile & security', 'clients') }}
       {{ item('web.users', 'Users', 'users', {}, 'web.user') }}
       {{ item('web.branding', 'Branding & signing', 'brush') }}
+      {{ item('web.company_stamp', 'Company stamp', 'certificate') }}
       {{ item('web.email_settings', 'E-mail', 'mail') }}
       <div class="settings-group">Integrations</div>
       {{ item('web.api_settings', 'API & webhooks', 'code') }}

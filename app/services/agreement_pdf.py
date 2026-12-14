@@ -95,13 +95,25 @@ def _draw_block(c: canvas.Canvas, x: float, y: float, w: float, h: float, block:
     c.line(x + 8, y + h - sig_h - 4, x + w - 8, y + h - sig_h - 4)
     c.setFillColor(INK)
     c.setFont("Helvetica-Bold", 8.5)
-    c.drawString(x + 10, y + h - sig_h - 16, block["name"][:48])
+    name = block["name"][:48] + (f" · {block['title'][:40]}" if block.get("title") else "")
+    c.drawString(x + 10, y + h - sig_h - 16, name)
     c.setFillColor(MUTED)
     c.setFont("Helvetica", 6.8)
     c.drawString(x + 10, y + h - sig_h - 26, block["email"][:60])
     label = t("Approved" if block["role"] == "approver" else "Signed", lang)
     c.drawString(x + 10, y + h - sig_h - 35, f"{label} {fmt_dt(block['at'], lang)}")
     c.drawRightString(x + w - 8, y + 5, f"ID {block['ref']}")
+    if block.get("stamp"):
+        from .stamps import size_for
+
+        iw, ih = size_for(block["stamp"])
+        sh = h * 0.78
+        sw = min(sh * iw / ih, w * 0.48)
+        sh = sw * ih / iw
+        c.saveState()
+        c.setFillAlpha(0.88)
+        c.drawImage(ImageReader(io.BytesIO(block["stamp"])), x + w - sw - 10, y + (h - sh) / 2 + 4, sw, sh, mask="auto")
+        c.restoreState()
 
 
 def assemble(
@@ -153,7 +165,7 @@ def assemble(
         w, h = float(page.mediabox.width), float(page.mediabox.height)
         buf = io.BytesIO()
         c = canvas.Canvas(buf, pagesize=(w, h))
-        for st in marks:
+        for st in sorted(marks, key=lambda m: m["type"] == "seal"):  # stamps on top of signatures
             _draw_stamp(c, st, w, h)
         for b in items:
             p = b["placement"]
@@ -207,6 +219,9 @@ def _draw_stamp(c: canvas.Canvas, st: dict, pw: float, ph: float) -> None:
     x, bw, bh = st["x"] * pw, st["w"] * pw, st["h"] * ph
     y = ph - st["y"] * ph - bh
     c.setFillColor(INK)
+    if st["type"] == "seal":
+        _draw_seal(c, st["image"], x, y, bw, bh, pw, ph)
+        return
     if st.get("image"):
         c.drawImage(ImageReader(io.BytesIO(st["image"])), x, y, bw, bh, preserveAspectRatio=True, anchor="sw",
                     mask="auto")
@@ -227,6 +242,25 @@ def _draw_stamp(c: canvas.Canvas, st: dict, pw: float, ph: float) -> None:
         size -= 0.5
     c.setFont(font, size)
     c.drawString(x + 1, y + (bh - size) / 2 + size * 0.2, text)
+
+
+def _draw_seal(c: canvas.Canvas, img: bytes, x: float, y: float, bw: float, bh: float, pw: float, ph: float) -> None:
+    """The official stamp, overlapping the right part of a signature box like a real rubber stamp."""
+    from .stamps import size_for
+
+    iw, ih = size_for(img)
+    sh = max(min(bh * 1.8, 100.0), 46.0)        # a stamp is bigger than the signature line
+    sw = sh * iw / ih
+    if sw > 180:
+        sw, sh = 180.0, 180.0 * ih / iw
+    sx = x + bw * 0.58                           # overlaps the end of the signature, leaving the name readable
+    sy = y + bh / 2 - sh / 2
+    sx = min(max(sx, 4), pw - sw - 4)
+    sy = min(max(sy, 4), ph - sh - 4)
+    c.saveState()
+    c.setFillAlpha(0.88)
+    c.drawImage(ImageReader(io.BytesIO(img)), sx, sy, sw, sh, mask="auto")
+    c.restoreState()
 
 
 def _page_header(c, brand, heading, title, document_id, lang="en"):

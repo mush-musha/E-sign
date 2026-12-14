@@ -733,3 +733,10 @@ a.sb-org:hover { border-color: var(--accent); text-decoration: none; }
 .default-admin { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; }
 .default-admin .btn { margin-left: 6px; }
 td.nowrap, .nowrap { white-space: nowrap; }
+.stamp-preview { position: relative; height: 150px; border: 1px dashed var(--line, #d8dee8); border-radius: 8px; background: #fff; overflow: hidden; }
+.stamp-preview .stamp-sig { position: absolute; left: 24px; bottom: 44px; font: italic 30px "Times New Roman", serif; color: #1f2937; border-bottom: 1px solid #cbd5e1; padding: 0 30px 2px 0; }
+.stamp-preview img { position: absolute; left: 34%; top: 50%; transform: translateY(-50%); height: 120px; max-width: 62%; object-fit: contain; opacity: .88; }
+.btn.stamp-on { color: #1d3fd1; border-color: #9fb3f5; background: #eef2ff; }
+.inline-form { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+.inline-form select { max-width: 360px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

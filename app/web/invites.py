@@ -58,9 +58,11 @@ def send_invite(user: User, inviter: User | None) -> None:
                 url=invite_link(user), button="Choose my password")
 
 
-def create_invited(*, email: str, name: str, role: str, client_id: int | None, inviter: User) -> User:
+def create_invited(*, email: str, name: str, role: str, client_id: int | None, inviter: User,
+                   job_title: str | None = None, can_stamp: bool = False) -> User:
     u = User(email=email, name=name or email, role=role, client_id=client_id,
-             password_hash="!", invited_at=utcnow(), invited_by=inviter.email)
+             password_hash="!", invited_at=utcnow(), invited_by=inviter.email,
+             job_title=job_title, can_stamp=can_stamp)
     db.session.add(u)
     audit.record("user.invited", object_type="user", object_id=email, client_id=client_id, details={"role": role})
     db.session.flush()

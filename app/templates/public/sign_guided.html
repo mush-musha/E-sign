@@ -113,7 +113,8 @@
 
   <div class="gs-bar">
     <div class="gs-progress"><div class="gs-meter"><span id="gs-meter"></span></div><span id="gs-count" class="small"></span></div>
-    <label class="check small consent"><input type="checkbox" name="consent" id="gs-consent"> I agree to use electronic records and signatures, and that my {{ 'approval' if r.role == 'approver' else 'electronic signature' }} is legally binding.</label>
+    {% if stamp_user %}<div class="callout small stamp-note">The {{ d.client.name }} stamp will be placed over your signature{% if stamp_user.job_title %} ({{ stamp_user.job_title }}){% endif %}.</div>{% endif %}
+        <label class="check small consent"><input type="checkbox" name="consent" id="gs-consent"> I agree to use electronic records and signatures, and that my {{ 'approval' if r.role == 'approver' else 'electronic signature' }} is legally binding.</label>
     <button class="btn" type="button" id="gs-next">Next field</button>
     <button class="btn primary" type="submit" id="gs-finish" disabled>{{ icon('check') }}Finish</button>
   </div>

@@ -10,7 +10,7 @@ from .. import storage
 from ..errors import ApiError
 from ..extensions import db
 from ..models import Client, DocumentStatus, utcnow
-from ..services import agreement_pdf, agreements
+from ..services import stamps, agreement_pdf, agreements
 from . import bp
 
 
@@ -72,9 +72,10 @@ def ceremony(token):
     mine = fieldsvc.for_recipient(r)
     if mine:
         return render_template("public/sign_guided.html", r=r, d=doc, pages=pages, others=others, fields=mine,
+                               stamp_user=stamps.user_for(r),
                                initials=initials_of(r.name), today=utcnow().strftime("%d %b %Y"),
                                opts=doc.client.signer_options)
-    return render_template("public/sign.html", r=r, d=doc, pages=pages, others=others)
+    return render_template("public/sign.html", r=r, d=doc, pages=pages, others=others, stamp_user=stamps.user_for(r))
 
 
 @bp.post("/s/<token>/auth")
